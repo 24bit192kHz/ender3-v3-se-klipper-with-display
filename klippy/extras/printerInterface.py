@@ -143,7 +143,7 @@ class PrinterData:
 
     material_preset = [
         material_preset_t("PLA", 200, 60),
-        material_preset_t("ABS", 210, 100),
+        material_preset_t("TPU", 230, 50),
     ]
     subdirs = []
     subdirIndex = 0
@@ -173,6 +173,18 @@ class PrinterData:
         self.status = None
 
     def handle_ready(self):
+        try:
+            ver = self.printer.get_start_args().get("software_version", "") or ""
+            if not ver or ver.startswith("?"):
+                # no git checkout (e.g. a container copy): fall back to the MCU firmware version
+                mcu = self.printer.lookup_object("mcu", None)
+                if mcu is not None:
+                    ver = mcu.get_status(self.reactor.monotonic()).get("mcu_version", "") or ""
+            if ver and not ver.startswith("?"):
+                self.SHORT_BUILD_VERSION = ver.split("-")[0]
+        except Exception:
+            pass
+        self.load_presets()
         self.update_variable()
         self.get_additional_values()
  
@@ -200,9 +212,17 @@ class PrinterData:
                 )
                 self.X_MAX_POS = int(volume[0])
                 self.Y_MAX_POS = int(volume[1])
+                self.Z_MAX_POS = int(volume[2])
 
         configfile = self.printer.lookup_object(
             "configfile").get_status(self.reactor.monotonic())
+        # Screen temperature limits follow printer.cfg (5C below Klipper's max_temp cutoff)
+        settings = configfile.get("settings", {})
+        try:
+            self.MAX_E_TEMP = int(float(settings["extruder"]["max_temp"])) - 5
+            self.BED_MAX_TARGET = int(float(settings["heater_bed"]["max_temp"])) - 5
+        except (KeyError, TypeError, ValueError):
+            pass
         if "config" in configfile:
             if "bltouch" in configfile["config"]:
                 if "z_offset" in configfile["config"]["bltouch"]:
@@ -402,14 +422,14 @@ class PrinterData:
         self.setBedTemp(0)
 
     def zero_fan_speeds(self):
-        pass
+        self.sendGCode("M107")
 
     def preheat(self, profile):
         if profile == "PLA":
             self.preHeat(
                 self.material_preset[0].bed_temp, self.material_preset[0].hotend_temp
             )
-        elif profile == "ABS":
+        elif profile in ("TPU", "ABS"):
             self.preHeat(
                 self.material_preset[1].bed_temp, self.material_preset[1].hotend_temp
             )
@@ -485,7 +505,7 @@ class PrinterData:
 
     def probe_calibrate(self):
         self.sendGCode('G28') # home the printer
-        self.sendGCode('PRTOUCH_PROBE_OFFSET CLEAR_NOZZLE=0 APPLY_Z_ADJUST=1') # use the prtouch to find the z offset and apply it
+        self.sendGCode('PRTOUCH_PROBE_ZOFFSET CLEAR_NOZZLE=0 APPLY_Z_ADJUST=1') # use the prtouch to find the z offset and apply it
 
     def resume_job(self):
         self.sendGCode('RESUME') # resume the print
@@ -500,11 +520,35 @@ class PrinterData:
         self.sendGCode('M220 S' + str(value)) # set the feedrate through the M220 gcode command
 
     def moveAbsolute(self, axis, pos, feedrate):
-        self.sendGCode('M82') # change to absolute positioning
+        self.sendGCode('G90') # change to absolute positioning
         self.sendGCode('G1 {}{} F{}'.format(axis, str(pos), str(feedrate))) # move the specified axis at the set feedrate
 
+    PRESET_KEYS = ("hotend_temp", "bed_temp", "fan_speed")
+
+    def load_presets(self):
+        sv = self.printer.lookup_object("save_variables", None)
+        if sv is None:
+            return
+        allv = getattr(sv, "allVariables", {}) or {}
+        for p in self.material_preset:
+            for k in self.PRESET_KEYS:
+                key = "display_%s_%s" % (p.name.lower(), k)
+                if key in allv:
+                    try:
+                        setattr(p, k, int(allv[key]))
+                    except (TypeError, ValueError):
+                        pass
+
     def save_settings(self):
-        self.sendGCode('SAVE_CONFIG') # save the current configuration changes
+        # Store the preheat presets; needs [save_variables] in printer.cfg.
+        if self.printer.lookup_object("save_variables", None) is None:
+            self.gcode.respond_info("Add [save_variables] to printer.cfg to keep presets")
+            return False
+        for p in self.material_preset:
+            for k in self.PRESET_KEYS:
+                self.sendGCode("SAVE_VARIABLE VARIABLE=display_%s_%s VALUE=%d"
+                               % (p.name.lower(), k, int(getattr(p, k))))
+        return True
 
     def setExtTemp(self, target, toolnum=0):
         self.sendGCode("M104 T%s S%s" % (toolnum, str(target)))

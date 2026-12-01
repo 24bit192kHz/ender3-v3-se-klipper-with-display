@@ -1,11 +1,17 @@
+import contextlib
 import logging
 import math
 import time
 import textwrap
+import os
+import re
 from .display.menu_keys import MenuKeys
 from .TJC3224 import TJC3224_LCD
 from .printerInterface import PrinterData
 from .serial_bridge import PrinterSerialBridge
+from .rd_job import JobInfo
+from .rd_layers import LayerPreview
+from .fl_more import MorePagesMixin
 
 def current_milli_time():
     return round(time.time() * 1000)
@@ -121,7 +127,10 @@ class E3V3SEPrinterSerialBridge(PrinterSerialBridge):
         self.name = config.get_name().split()[-1]
         self.eol = config.get('eol', default='')
         self._ready = False
-        self.baud = config.getint("baud", 115200)
+        self.baud = getattr(config, "_e3_baud_override", None) or config.getint("baud", 115200)
+        # how often the MCU forwards what the screen sent back (stock 0.2 s): replies to native
+        # commands are what lets the driver send the next batch as soon as the panel is ready
+        self.query_time = config.getfloat("bridge_query_time", 0.005, minval=0.005, maxval=1.0)
         self.serial_config = config.getint("config", 3)
         self._logging = config.getboolean("logging", False)
 
@@ -141,6 +150,17 @@ class E3V3SEPrinterSerialBridge(PrinterSerialBridge):
 
         self.serial_bridge = self.printer.load_object(config, "serial_bridge")
         self.serial_bridge.setup_bridge(self)
+
+    def build_config(self):
+        rest_ticks = self.mcu.seconds_to_clock(self.query_time)
+        clock = self.mcu.get_query_slot(self.oid)
+        self.mcu.add_config_cmd(
+            "command_config_serial_bridge oid=%d clock=%d rest_ticks=%d config=%d baud=%d" % (
+                self.oid, clock, rest_ticks, self.serial_config, self.baud))
+        cmd_queue = self.mcu.alloc_command_queue()
+        self.mcu.register_serial_response(self._handle_serial_bridge_response,
+                                          "serial_bridge_response oid=%c text=%*s", self.oid)
+        self.serial_bridge_send_cmd = self.mcu.lookup_command("serial_bridge_send oid=%c text=%*s", cq=cmd_queue)
 
 
 class E3v3seDisplayMacro:
@@ -168,7 +188,54 @@ class E3v3seDisplayMacro:
         })
 
 
-class E3v3seDisplay:
+class NativeBatch:
+    """Collects rectangles, text and pictures into ONE native dip (fill / xstr / pic). Mixed
+    binary frames + a picture dip made the panel stall: the stock program draws binary text
+    slowly and the dip has to wait for it (fence), ~0.9 s on a macros page entry."""
+    def __init__(self, lcd):
+        self._lcd = lcd
+        self.items = []
+
+    def __getattr__(self, k):
+        return getattr(self._lcd, k)
+
+    def draw_rectangle(self, mode, color, x0, y0, x1, y1):
+        if mode:
+            self.items.append(("fill", x0, y0, x1 - x0 + 1, y1 - y0 + 1, color))
+        else:                                    # outline: four 1 px fills
+            self.items += [("fill", x0, y0, x1 - x0 + 1, 1, color), ("fill", x0, y1, x1 - x0 + 1, 1, color),
+                           ("fill", x0, y0, 1, y1 - y0 + 1, color), ("fill", x1, y0, 1, y1 - y0 + 1, color)]
+
+    def draw_string(self, bg_on, font, color, bg, x, y, text):
+        cw, ch = self._lcd.FONT_CELL.get(font, (8, 16))
+        if not text:
+            return
+        # the panel renders ~0.8 ms per character, spaces included (13 padded macro rows took
+        # 307 ms, unpadded 160 ms): keep the box (it paints its own background) and send only
+        # the visible characters, aligned where the padding put them
+        w = cw * len(text)
+        core = text.strip(" ")
+        if not core:
+            self.items.append(("fill", x, y, w, ch, bg))
+            return
+        lead = len(text) - len(text.lstrip(" "))
+        trail = len(text) - len(text.rstrip(" "))
+        if lead:
+            # never the panel's right-alignment (xcen=2 cut Arabic macro names on the panel,
+            #): background fill + text at its exact position
+            self.items.append(("fill", x, y, w, ch, bg))
+            self.items.append(("xstr", x + cw * lead, y, cw * len(core), ch, font, color, bg, 0, core))
+        else:
+            self.items.append(("xstr", x, y, w, ch, font, color, bg, 0, core))      # left-aligned
+
+    def draw_pictures(self, items):
+        self.items.extend(items)
+
+    def draw_line(self, color, x0, y0, x1, y1):
+        self.items.append(("line", x0, y0, x1, y1, color))
+
+
+class E3v3seDisplay(MorePagesMixin):
 
     ENCODER_DIFF_NO = 0  # no state
     ENCODER_DIFF_CW = 1  # clockwise rotation
@@ -246,7 +313,7 @@ class E3v3seDisplay:
     FeatureNotAvailable = 21
 
     # Last Process ID
-    Last_Prepare = 21
+    Last_Prepare = 41   # was 21 = FeatureNotAvailable: a knob press while homing crashed
     last_status = ""
 
     # Back Process ID
@@ -273,6 +340,8 @@ class E3v3seDisplay:
     IconFinder = 37
 
     print_preview = 38
+    ObjectsPage = 39
+    MacrosPage = 40
 
     MINUNITMULT = 10
 
@@ -575,6 +644,17 @@ class E3v3seDisplay:
         self.encoder_state = self.ENCODER_DIFF_NO
         language = config.get("language", "english")
         self.selected_language = self.languages[language]
+        # custom tjc.tft (stored pages, Arabic): picture index map shipped next to this module
+        self.fl_pics = {}
+        if config.getboolean("custom_tft", False):
+            import json as _json
+            pth = os.path.join(os.path.dirname(os.path.abspath(__file__)), "e3v3se_pages.json")
+            try:
+                self.fl_pics = _json.load(open(pth))
+            except Exception:
+                logging.exception("e3v3se_display: custom_tft set but %s unreadable", pth)
+        self.ui_lang = "en"
+        self.rtl = False
 
         # Manual probe feature
         self.manual_probe = None
@@ -595,19 +675,81 @@ class E3v3seDisplay:
         # Icon finder feature
         self.gcode.register_command("ENDER_SE_DISPLAY_ICON_FINDER", self.cmd_IconFinder, desc="Icon Finder")
 
+        # link speed: fast_baud (e.g. 230400) is negotiated at every start (fl_baud_check): the
+        # choice lives in save_variables so a firmware restart can switch the MCU side
+        # target speed: fast_baud if set, else 115200. The check runs at every start either way,
+        # so removing fast_baud brings the panel back to 115200 by itself (no dark screen)
+        # bridge_buffer: the board firmware's serial-bridge buffer size. Read from the MCU when the
+        # firmware reports it (SERIAL_BRIDGE_RX_BUFF_SIZE); this option is only for boards whose
+        # firmware has the large buffer but does not report it.
+        self.bridge_buffer_cfg = self.config.getint("bridge_buffer", 0)
+        self.fast_baud_cfg = self.config.getint("fast_baud", -1)
+        self.fast_baud = self.fast_baud_cfg if self.fast_baud_cfg > 0 else 115200
+        self.link_baud = self.config.getint("baud", 115200)
+        self._link_state_path = None
+        try:
+            sv = self.printer.load_object(self.config, "save_variables")
+            b = int(sv.allVariables.get("display_baud", self.link_baud))
+            if b in (115200, 230400):
+                self.link_baud = b
+            self._link_state_path = os.path.join(os.path.dirname(os.path.expanduser(sv.filename)), "e3v3se_link.json")
+        except Exception:
+            logging.exception("e3v3se_display: display_baud unreadable, using %d", self.link_baud)
+        # power loss = the panel rebooted at 115200: start there directly (saves one firmware
+        # restart per power-on). A clean stop records "clean"; a power cut / lost MCU does not.
+        st = self._link_state()
+        if st is not None and not st.get("clean") and self.link_baud != 115200:
+            logging.info("e3v3se_display: last stop was not clean (power loss?): starting at 115200")
+            self.link_baud = 115200
+        self._next_baud = None
+        self._mcu_lost = False
+        self.printer.register_event_handler("klippy:disconnect", self._link_disconnect)
+        self.printer.register_event_handler("klippy:shutdown", self._link_shutdown)
+        self.config._e3_baud_override = self.link_baud
         self.serial_bridge = E3V3SEPrinterSerialBridge(self.config)
 
         self.serial_bridge.register_callback(
             self._handle_serial_bridge_response)
 
         self.lcd = TJC3224_LCD(self.serial_bridge)
+        if hasattr(self.lcd, "attach_reactor"):
+            self.lcd.attach_reactor(self.printer.get_reactor())
         self.checkkey = self.MainMenu
         self.pd = PrinterData(config)
+        self.rd_job = JobInfo(self.printer.get_reactor(), self.fl_gcode_dir, on_ready=self.fl_job_ready)
+        self.mp_setup()
+        self.rd_layers = LayerPreview(self.printer.get_reactor(), on_ready=self.fl_layers_ready)
+        self.gcode.register_command("DISPLAY_FLASH", self.cmd_DISPLAY_FLASH,
+                                    desc="DISPLAY_FLASH FILE=<tjc.tft> [PROBE_ONLY=1] (upload screen firmware, printer idle)")
+        self.gcode.register_command("DISPLAY_SHOW", self.cmd_DISPLAY_SHOW,
+                                    desc="Draw a page for inspection (no press): PAGE=home|preview|macros|objects|print|more [FILE=] [SUB=]")
+        self.gcode.register_command("DISPLAY_LANGUAGE", self.cmd_DISPLAY_LANGUAGE,
+                                    desc="DISPLAY_LANGUAGE LANG=en|ar (custom tjc.tft)")
+        self.gcode.register_command("DISPLAY_RAW", self.cmd_DISPLAY_RAW,
+                                    desc="DISPLAY_RAW TEXT=<tjc instruction> | HEX=.. [WAIT=s] (debug)")
+        self.gcode.register_command("DISPLAY_TX", self.cmd_DISPLAY_TX,
+                                    desc="DISPLAY_TX BUDGET=<bytes per 10 ms> [PERIOD=s] (debug)")
+        self.gcode.register_command("DISPLAY_KEY", self.cmd_DISPLAY_KEY,
+                                    desc="DISPLAY_KEY KEY=up|down|click|long_click [COUNT=n] (remote knob)")
+        self.gcode.register_command("DISPLAY_REDRAW", self.cmd_DISPLAY_REDRAW,
+                                    desc="Redraw the home screen (debug)")
+        self.gcode.register_command("DISPLAY_PROBE", self.cmd_DISPLAY_PROBE,
+                                    desc="Draw a font/palette test pattern on the screen for 30 s")
+        self.obj_sel = self.obj_top = 0
 
-        self._update_interval = 1
+        # live values twice a second (was 1 s); every counter below is in seconds, not ticks
+        self._update_interval = 0.5
         self._update_timer = self.reactor.register_timer(self.EachMomentUpdate)
 
     def key_event(self, key, eventtime):
+        if getattr(self, "_flashing", False):
+            return
+        self.log("key_event %s (screen %s)" % (key, self.checkkey))
+        try:
+            if getattr(self.lcd, "key_t", None) is None:   # oldest unanswered press (worst case)
+                self.lcd.key_t = self.reactor.monotonic()  # on-panel key -> drawn timing (DISPLAY_TX)
+        except Exception:
+            pass
         if key == 'click':
             self.encoder_state = self.ENCODER_DIFF_ENTER
         elif key == 'long_click':
@@ -621,7 +763,21 @@ class E3v3seDisplay:
         elif key == 'fast_down':
             self.encoder_state = self.ENCODER_DIFF_FAST_CW
 
+        page0 = self.checkkey
+        bulk0 = len(getattr(self.lcd, "_bulk", []) or [])
         self.encoder_has_data()
+        if self.checkkey != page0 and bulk0 and hasattr(self.lcd, "_bulk"):
+            # page changed: drop low-priority drawing (thumbnail / layer map) queued by the
+            # previous page, keep anything the new page queued itself
+            del self.lcd._bulk[:bulk0]
+            self.lcd._bulk_pal_ok = False
+        # a stock page entered from a full-screen page (home / print / preview) clears only the
+        # menu area: repaint its status bar right away instead of waiting for a value to change
+        blocklist = (self.MainMenu, self.MessagePopup, self.Misc, self.ManualProbeProcess,
+                     self.IconFinder, self.PrintProcess, self.print_preview, self.ObjectsPage, self.MacrosPage,
+                     self.LanguagePage, self.MorePage)
+        if self.checkkey not in blocklist and not getattr(self.lcd, "status_valid", True):
+            self.Draw_Status_Area()
 
     def get_encoder_state(self):
         last_state = self.encoder_state
@@ -631,6 +787,33 @@ class E3v3seDisplay:
     def _handle_serial_bridge_response(self, data):
         byte_debug = ' '.join(['0x{:02x}'.format(byte) for byte in data])
         self.log("Received message: " + byte_debug)
+        if hasattr(self.lcd, "on_rx"):
+            self.lcd.on_rx(data)               # reply-paced picture dips
+        rx = getattr(self, "_raw_rx", None)
+        if rx is not None:
+            rx.extend(data)
+            tl = getattr(self, "_raw_rx_t", None)
+            if tl is not None:
+                tl.append((self.reactor.monotonic() - self._raw_t0, bytes(data)))
+
+    def cmd_DISPLAY_RAW(self, gcmd):
+        """Debug: send a native TJC instruction (TEXT + FF FF FF) or raw HEX, then report what
+        the screen sends back within WAIT seconds."""
+        if gcmd.get("TEXT", None) is not None:
+            payload = gcmd.get("TEXT").encode("latin-1") + b"\xff\xff\xff"
+        else:
+            payload = bytes.fromhex(gcmd.get("HEX"))
+        wait = gcmd.get_float("WAIT", 0.5, minval=0.05, maxval=5.0)
+        self._raw_rx = bytearray()
+        self._raw_rx_t = []                      # (seconds after send, bytes) per arrival
+        self._raw_t0 = self.reactor.monotonic()
+        self.lcd._txq += payload
+        self.reactor.update_timer(self.lcd._tx_timer, max(self.reactor.monotonic(), self.lcd._tx_next_ok))
+        self.reactor.pause(self.reactor.monotonic() + wait)
+        rx, self._raw_rx = bytes(self._raw_rx), None
+        tl, self._raw_rx_t = self._raw_rx_t, None
+        gcmd.respond_info("DISPLAY_RAW sent %d B, received %d B: %s %r | arrivals %s" % (
+            len(payload), len(rx), rx.hex(" "), rx, " ".join("%.0fms:%s" % (t * 1000, b.hex()) for t, b in tl)))
 
     def cmd_IconFinder(self, gcmd):
         self.checkkey = self.IconFinder
@@ -652,7 +835,12 @@ class E3v3seDisplay:
 
     def handle_ready(self):
         self.pd.handle_ready()
+        self._apply_bridge_buffer()
+        # until a clean stop says otherwise, assume this run ends by a power cut
+        self._link_state_write(False, self.link_baud)
         self.reactor.register_timer(self._reset_screen, self.reactor.monotonic())
+        if getattr(self, "fast_baud", 0):          # always set (target 115200 without fast_baud)
+            self.reactor.register_timer(self.fl_baud_check, self.reactor.monotonic() + 4.0)
 
         # Message popup feature
         try:
@@ -662,8 +850,153 @@ class E3v3seDisplay:
         except Exception as e: 
             self.error("Error registering M117: %s" % e)
 
-    def handle_mcu_error(self):
-        self.show_popup(self.printer.get_state_message())
+    # ---- link speed negotiation -----------------------------------------------------------------
+    def _apply_bridge_buffer(self):
+        """Pick the send rate from the board's serial-bridge buffer: large (255 B) firmware gets the
+        full rate and 230400 baud by default; stock firmware stays at the safe 48 B/10 ms, 115200."""
+        size = self.bridge_buffer_cfg
+        if not size:
+            try:
+                size = int(self.serial_bridge.mcu.get_constants().get("SERIAL_BRIDGE_RX_BUFF_SIZE", 0))
+            except Exception:
+                size = 0
+        size = size or 192
+        lcd = self.lcd
+        big = size >= 255
+        if big:
+            lcd.TX_BUDGET = lcd.TX_BUDGET_FULL
+            if self.fast_baud_cfg < 0:            # not set: use 230400 on capable firmware
+                self.fast_baud = 230400
+        else:
+            lcd.TX_BUDGET = min(lcd.TX_BUDGET, 48)
+            lcd.TX_BUDGET_FAST = lcd.TX_BUDGET
+            if self.fast_baud > 115200:
+                logging.info("e3v3se_display: board bridge buffer %d B: fast_baud needs firmware with "
+                             "the 255 B buffer, staying at 115200", size)
+                self.fast_baud = 115200
+        if self.fast_baud > 115200 and self.printer.lookup_object("save_variables", None) is None:
+            logging.info("e3v3se_display: fast_baud needs a [save_variables] section, staying at 115200")
+            self.fast_baud = 115200
+        logging.info("e3v3se_display: bridge buffer %d B, send budget %d B/10 ms, target %d baud",
+                     size, lcd.TX_BUDGET, self.fast_baud)
+
+    def _link_state(self):
+        try:
+            import json as _json
+            return _json.load(open(self._link_state_path))
+        except Exception:
+            return None
+
+    def _link_state_write(self, clean, baud):
+        if not self._link_state_path:
+            return
+        try:
+            import json as _json
+            tmp = self._link_state_path + ".tmp"
+            with open(tmp, "w") as f:
+                _json.dump({"clean": bool(clean), "baud": int(baud)}, f)
+            os.replace(tmp, self._link_state_path)
+        except Exception:
+            logging.exception("e3v3se_display: link state write failed")
+
+    def _link_shutdown(self):
+        try:
+            msg = self.printer.get_state_message()
+            msg = msg[0] if isinstance(msg, tuple) else msg
+        except Exception:
+            msg = ""
+        if "Lost communication" in str(msg) or "mcu" in str(msg).lower() and "lost" in str(msg).lower():
+            self._mcu_lost = True              # printer power cut: the panel reboots at 115200
+            self._link_state_write(False, 115200)
+
+    def _link_disconnect(self):
+        if not self._mcu_lost:
+            self._link_state_write(True, self._next_baud or self.link_baud)
+
+    def _baud_idle(self):
+        try:
+            st = self.printer.lookup_object("print_stats").get_status(self.reactor.monotonic()).get("state")
+        except Exception:
+            st = None
+        return st in (None, "standby", "complete", "cancelled", "error") and not getattr(self, "_flashing", False)
+
+    def fl_baud_check(self, eventtime):
+        """Start-up: is the panel answering at link_baud? No -> it is at the other speed (e.g. a
+        power-on reset it to 115200): store the other speed, firmware restart. Yes at 115200 and
+        fast_baud set -> move the panel to fast_baud, store it, firmware restart. Bounded tries."""
+        lcd = self.lcd
+        if not hasattr(lcd, "_txq") or not hasattr(lcd, "serial"):
+            return self.reactor.NEVER             # test doubles: nothing to negotiate
+        if eventtime and getattr(self, "_baud_t0", None) is None:
+            # raw bytes must never land inside a dip in flight (a start-up check during
+            # streamed native thumbnail chunks left the panel hung): quiet the queue first
+            busy = bool(lcd._txq) or bool(getattr(lcd, "_bulk", None)) or bool(getattr(lcd, "_nbulk", None)) \
+                or getattr(lcd, "_ack", None) is not None
+            if busy and getattr(self, "_baud_wait", 0) < 50:
+                self._baud_wait = getattr(self, "_baud_wait", 0) + 1
+                lcd.cancel_bulk()
+                return eventtime + 0.1
+            self._baud_t0 = eventtime
+            lcd.dwin_last = None
+            # in case a restart cut a dip in half: end any partial native command, then leave
+            # native mode (harmless in normal mode)
+            lcd._raw_write(lcd.NATIVE_END + lcd.NATIVE_END + lcd.NATIVE_BACK)
+            if hasattr(self.reactor, "pause"):
+                self.reactor.pause(self.reactor.monotonic() + 0.15)
+            lcd._raw_write(lcd.HANDSHAKE)
+            return eventtime + 1.5           # 0.6 s gave false "no answer" right after a start
+        ok = getattr(lcd, "dwin_last", None) is not None
+        sv = None
+        try:
+            sv = self.printer.lookup_object("save_variables").allVariables
+        except Exception:
+            pass
+        tries = int((sv or {}).get("display_baud_tries", 0))
+        other = 230400 if self.link_baud == 115200 else 115200
+        if ok:
+            logging.info("e3v3se_display: panel answers at %d baud", self.link_baud)
+            if self.link_baud == self.fast_baud:
+                if tries:
+                    self.fl_run_gcode("SAVE_VARIABLE VARIABLE=display_baud_tries VALUE=0")
+                if self.link_baud > 115200:
+                    lcd.TX_BUDGET = int(lcd.TX_BUDGET_FAST)
+                return self.reactor.NEVER
+            if tries >= 3:
+                # a move did not stick 3 times (restart loop): stay where it answers
+                logging.warning("e3v3se_display: panel would not move to %d baud (%d tries); staying at %d",
+                                self.fast_baud, tries, self.link_baud)
+                return self.reactor.NEVER
+            if self._baud_idle():
+                logging.info("e3v3se_display: moving the panel to %d baud", self.fast_baud)
+                # baud= switches the panel now (bauds= did not, and the panel boots at 115200
+                # regardless of it: tested on two real power cycles)
+                lcd._raw_write(lcd.NATIVE_EXIT + b"baud=%d" % self.fast_baud + lcd.NATIVE_END)
+                if hasattr(self.reactor, "pause"):
+                    self.reactor.pause(self.reactor.monotonic() + 0.2)
+                self._next_baud = self.fast_baud
+                self.fl_run_gcode("SAVE_VARIABLE VARIABLE=display_baud VALUE=%d\nSAVE_VARIABLE VARIABLE=display_baud_tries VALUE=%d\nRESTART"
+                                  % (self.fast_baud, tries + 1))
+            return self.reactor.NEVER
+        if tries >= 3:
+            logging.warning("e3v3se_display: panel silent at both speeds (%d tries); staying at %d",
+                            tries, self.link_baud)
+            return self.reactor.NEVER
+        if self._baud_idle():
+            logging.warning("e3v3se_display: no answer at %d baud, retrying at %d", self.link_baud, other)
+            self._next_baud = other
+            self.fl_run_gcode("SAVE_VARIABLE VARIABLE=display_baud VALUE=%d\nSAVE_VARIABLE VARIABLE=display_baud_tries VALUE=%d\nRESTART"
+                              % (other, tries + 1))
+        return self.reactor.NEVER
+
+    def handle_mcu_error(self, *args):
+        # klippy:notify_mcu_error passes (msg, details); the old signature crashed Klipper here
+        try:
+            msg = self.printer.get_state_message()
+            if isinstance(msg, tuple):  # newer Klipper returns (message, category)
+                msg = msg[0]
+            self.show_popup(msg)
+        except Exception as e:
+            self.error("Could not show MCU error popup: %s" % e)
 
     def cmd_M117(self, gcmd):
         msg = gcmd.get_raw_command_parameters() or None
@@ -672,6 +1005,14 @@ class E3v3seDisplay:
         
     def _reset_screen(self, eventtime):
         self.log("Reset")
+        # lcdExit() turns the backlight off on every Klipper shutdown/restart; nothing turned it
+        # back on, so a restart whose last frame reached the panel left the screen dark
+        try:
+            self.lcd.set_backlight_brightness(40)
+            self.is_dimmed = False
+            self.time_since_movement = 0
+        except Exception:
+            logging.exception("e3v3se_display: backlight restore failed")
         self.reactor.register_timer(
             self._screen_init, self.reactor.monotonic() + 2.)
         return self.reactor.NEVER
@@ -708,41 +1049,13 @@ class E3v3seDisplay:
         encoder_state = self.get_encoder_state()
         if encoder_state == self.ENCODER_DIFF_NO:
             return
+        old = self.select_page.now
         if encoder_state == self.ENCODER_DIFF_CW or encoder_state == self.ENCODER_DIFF_FAST_CW:
-            if self.select_page.inc(4):
-                if self.select_page.now == 0:
-                    self.icon_Print()
-                if self.select_page.now == 1:
-                    self.icon_Print()
-                    self.icon_Prepare()
-                if self.select_page.now == 2:
-                    self.icon_Prepare()
-                    self.icon_Control()
-                if self.select_page.now == 3:
-                    self.icon_Control()
-                    if self.pd.HAS_ONESTEP_LEVELING:
-                        self.icon_Misc(True)
-                    else:
-                        self.icon_StartInfo(True)
+            if self.select_page.inc(len(self.FL_ITEMS)):
+                self.rd_menu_move(old, self.select_page.now)
         elif encoder_state == self.ENCODER_DIFF_CCW or encoder_state == self.ENCODER_DIFF_FAST_CCW:
             if self.select_page.dec():
-                if self.select_page.now == 0:
-                    self.icon_Print()
-                    self.icon_Prepare()
-                elif self.select_page.now == 1:
-                    self.icon_Prepare()
-                    self.icon_Control()
-                elif self.select_page.now == 2:
-                    self.icon_Control()
-                    if self.pd.HAS_ONESTEP_LEVELING:
-                        self.icon_Misc(False)
-                    else:
-                        self.icon_StartInfo(False)
-                elif self.select_page.now == 3:
-                    if self.pd.HAS_ONESTEP_LEVELING:
-                        self.icon_Misc(True)
-                    else:
-                        self.icon_StartInfo(True)
+                self.rd_menu_move(old, self.select_page.now)
         elif encoder_state == self.ENCODER_DIFF_ENTER:
             if self.select_page.now == 0:  # Print File
                 self.checkkey = self.SelectFile
@@ -757,6 +1070,9 @@ class E3v3seDisplay:
                 self.select_control.reset()
                 self.index_control = self.MROWS
                 self.Draw_Control_Menu()
+            if self.select_page.now == 4:  # More (Fluidd features; Macros inside)
+                self.Goto_More("hub")
+                return
             if self.select_page.now == 3:  # Leveling or Info
                 if self.pd.HAS_ONESTEP_LEVELING:
                     self.checkkey = self.Misc
@@ -854,7 +1170,7 @@ class E3v3seDisplay:
                     if self.index_misc == self.MROWS:
                         self.Draw_Back_First()
                     else:
-                        self.Draw_CustomMacroItem(index, self.MROWS)
+                        self.Draw_CustomMacroItem(index, 0)
                 else:
                     self.Move_Highlight(-1, self.select_misc.now + self.MROWS - self.index_misc)# Move highlight
         elif encoder_state == self.ENCODER_DIFF_ENTER:
@@ -983,8 +1299,7 @@ class E3v3seDisplay:
                 self.pd.preheat("TPU")
 
             elif self.select_prepare.now == self.PREPARE_CASE_COOL:  # Cool
-                if self.pd.HAS_FAN:
-                    self.pd.zero_fan_speeds()
+                self.pd.zero_fan_speeds()
                 self.pd.disable_all_heaters()
 
             elif self.select_prepare.now == self.PREPARE_CASE_LANG:  # Toggle Language
@@ -1080,11 +1395,12 @@ class E3v3seDisplay:
         if encoder_state == self.ENCODER_DIFF_NO:
             return
         if encoder_state == self.ENCODER_DIFF_ENTER:
-            self.checkkey = self.popup_caller
-            if self.popup_caller == self.MainMenu:
-                self.Goto_MainMenu()
-            if self.popup_caller == self.Motion:
+            caller = getattr(self, "popup_caller", None)
+            if caller == self.Motion:
+                self.checkkey = self.Motion
                 self.Draw_Motion_Menu()
+            else:
+                self.Goto_MainMenu()
 
     def HMI_Info(self):
         encoder_state = self.get_encoder_state()
@@ -1110,37 +1426,11 @@ class E3v3seDisplay:
             return
 
         if encoder_state == self.ENCODER_DIFF_CW or encoder_state == self.ENCODER_DIFF_FAST_CW:
-            if self.select_print.inc(3):
-                if self.select_print.now == 0:
-                    self.show_tune()
-                elif self.select_print.now == 1:
-                    self.show_tune()
-                    if self.pd.printingIsPaused():
-                        self.show_continue()
-                    else:
-                        self.show_pause()
-                elif self.select_print.now == 2:
-                    if self.pd.printingIsPaused():
-                        self.show_continue()
-                    else:
-                        self.show_pause()
-                    self.show_stop()
+            if self.select_print.inc(4):
+                self.rd_print_buttons()
         elif encoder_state == self.ENCODER_DIFF_CCW or encoder_state == self.ENCODER_DIFF_FAST_CCW:
             if self.select_print.dec():
-                if self.select_print.now == 0:
-                    self.show_tune()
-                    if self.pd.printingIsPaused():
-                        self.show_continue()
-                    else:
-                        self.show_pause()
-                elif self.select_print.now == 1:
-                    if self.pd.printingIsPaused():
-                        self.show_continue()
-                    else:
-                        self.show_pause()
-                    self.show_stop()
-                elif self.select_print.now == 2:
-                    self.show_stop()
+                self.rd_print_buttons()
         elif encoder_state == self.ENCODER_DIFF_ENTER:
             if self.select_print.now == 0:  # Tune
                 self.checkkey = self.Tune
@@ -1160,6 +1450,8 @@ class E3v3seDisplay:
                 self.pd.HMI_flag.select_flag = True
                 self.checkkey = self.Print_window
                 self.Popup_window_PauseOrStop()
+            elif self.select_print.now == 3:  # Parts (exclude objects + layer preview)
+                self.Goto_Objects()
 
     def HMI_PrintPreview(self):
         encoder_state = self.get_encoder_state()
@@ -1243,6 +1535,14 @@ class E3v3seDisplay:
                 self.Draw_Control_Menu()
             elif self.popup_caller == self.Tune:
                 self.Draw_Tune_Menu()
+            elif self.popup_caller == self.PrintProcess:
+                self.Goto_PrintProcess()
+            elif self.popup_caller == self.print_preview:
+                self.Draw_Print_Preview()
+            elif self.popup_caller == self.ObjectsPage:
+                self.Goto_Objects()
+            elif self.popup_caller == self.MacrosPage:
+                self.Goto_Macros()
             else:
                 self.Goto_MainMenu()
 
@@ -1377,7 +1677,10 @@ class E3v3seDisplay:
         elif encoder_state == self.ENCODER_DIFF_FAST_CCW:
             self.pd.HMI_ValueStruct.print_speed -= 10
 
-        elif encoder_state == self.ENCODER_DIFF_ENTER:
+        # Same limits as Marlin: 10..999 %
+        self.pd.HMI_ValueStruct.print_speed = _MIN(999, _MAX(10, self.pd.HMI_ValueStruct.print_speed))
+
+        if encoder_state == self.ENCODER_DIFF_ENTER:
             self.checkkey = self.Tune
             self.encoderRate = True
             self.pd.set_feedrate(self.pd.HMI_ValueStruct.print_speed)
@@ -2081,7 +2384,6 @@ class E3v3seDisplay:
             elif self.select_TPU.now == self.PREHEAT_CASE_TEMP:  # Nozzle temperature
                 self.checkkey = self.ETemp
                 self.pd.HMI_ValueStruct.E_Temp = self.pd.material_preset[1].hotend_temp
-                print(self.pd.HMI_ValueStruct.E_Temp)
                 self.lcd.draw_int_value(
                     True,
                     True,
@@ -2491,19 +2793,46 @@ class E3v3seDisplay:
 
     # --------------------------------------------------------------#
 
-    def Draw_Status_Area(self, with_update=True):
-        #  Clear the bottom area of the screen
-        self.lcd.draw_rectangle(
-            1,
-            self.color_background_black,
-            0,
-            self.STATUS_Y,
-            self.lcd.screen_width,
-            self.lcd.screen_height - 1,
-        )
+    def Draw_Status_Area(self, with_update=True, partial=False):
+        """Status bar. Full requests become in-place updates while the bar is intact (no wipe,
+        no flash on menu changes); partial requests become full ones once something else has
+        painted over the bar (the LCD layer tracks that)."""
+        lcd = self.lcd
+        lcd.status_zone_top = self.STATUS_Y + 1
+        intact = getattr(lcd, "status_valid", False)
+        if hasattr(lcd, "status_valid"):
+            partial = intact
+        lcd._status_drawing = True
+        try:
+            self._Draw_Status_Area(partial=partial)
+        finally:
+            lcd._status_drawing = False
+            if hasattr(lcd, "status_valid"):
+                lcd.status_valid = True
+
+    def _Draw_Status_Area(self, with_update=True, partial=False):
+        # partial=True (1 s tick): only numbers are re-sent, drawn opaque over themselves;
+        # the LCD layer drops numbers that did not change. No clearing -> no flashing.
+        heat = (self.pd.nozzleIsHeating(), self.pd.bedIsHeating())
+        if partial and getattr(self, "_status_heat", None) == heat:
+            static = False
+        else:
+            static = True
+        self._status_heat = heat
+        if not partial:
+          self.lcd.draw_rectangle(
+              1,
+              self.color_background_black,
+              0,
+              self.STATUS_Y,
+              self.lcd.screen_width,
+              self.lcd.screen_height - 1,
+          )
 
         # nozzle temp area
-        if self.pd.nozzleIsHeating():
+        if not static:
+            pass
+        elif self.pd.nozzleIsHeating():
             self.lcd.draw_icon(True, self.GIF_ICON, self.icon_nozzle_heating_0, 6, 262)
         else:
             self.lcd.draw_icon(True, self.ICON, self.icon_hotend_temp, 6, 262)
@@ -2520,17 +2849,8 @@ class E3v3seDisplay:
             268,
             self.pd.thermalManager["temp_hotend"][0]["celsius"],
         )
-        self.lcd.draw_string(
-            False,
-            self.lcd.font_8x8,
-            self.color_white,
-            self.color_background_black,
-            26 + 3 * self.STAT_CHR_W + 4,
-            268,
-            "/",
-        )
         self.lcd.draw_int_value(
-            False,
+            True,
             True,
             0,
             self.lcd.font_8x8,
@@ -2541,9 +2861,20 @@ class E3v3seDisplay:
             268,
             self.pd.thermalManager["temp_hotend"][0]["target"],
         )
+        if static or getattr(self.lcd, "last_sent", True): self.lcd.draw_string(
+            False,
+            self.lcd.font_8x8,
+            self.color_white,
+            self.color_background_black,
+            26 + 3 * self.STAT_CHR_W + 4,
+            268,
+            "/",
+        )
 
         # bed temp area
-        if self.pd.bedIsHeating():
+        if not static:
+            pass
+        elif self.pd.bedIsHeating():
             self.lcd.draw_icon(True, self.GIF_ICON, self.icon_bed_heating_0, 6, 294)
         else:
             self.lcd.draw_icon(True, self.ICON, self.icon_bedtemp, 6, 294)
@@ -2560,17 +2891,8 @@ class E3v3seDisplay:
             300,
             self.pd.thermalManager["temp_bed"]["celsius"],
         )
-        self.lcd.draw_string(
-            False,
-            self.lcd.font_8x8,
-            self.color_white,
-            self.color_background_black,
-            26 + 3 * self.STAT_CHR_W + 4,
-            300,
-            "/",
-        )
         self.lcd.draw_int_value(
-            False,
+            True,
             True,
             0,
             self.lcd.font_8x8,
@@ -2581,9 +2903,18 @@ class E3v3seDisplay:
             300,
             self.pd.thermalManager["temp_bed"]["target"],
         )
+        if static or getattr(self.lcd, "last_sent", True): self.lcd.draw_string(
+            False,
+            self.lcd.font_8x8,
+            self.color_white,
+            self.color_background_black,
+            26 + 3 * self.STAT_CHR_W + 4,
+            300,
+            "/",
+        )
 
         # speed area
-        self.lcd.draw_icon(True, self.ICON, self.icon_speed, 99, 262)
+        if static: self.lcd.draw_icon(True, self.ICON, self.icon_speed, 99, 262)
         self.lcd.draw_int_value(
             True,
             True,
@@ -2596,7 +2927,7 @@ class E3v3seDisplay:
             268,
             self.pd.feedrate_percentage,
         )
-        self.lcd.draw_string(
+        if static: self.lcd.draw_string(
             False,
             self.lcd.font_8x8,
             self.color_white,
@@ -2607,7 +2938,7 @@ class E3v3seDisplay:
         )
 
         # extrude area
-        self.lcd.draw_icon(True, self.ICON, self.icon_MaxSpeedE, 99, 294)
+        if static: self.lcd.draw_icon(True, self.ICON, self.icon_MaxSpeedE, 99, 294)
         self.lcd.draw_int_value(
             True,
             True,
@@ -2620,7 +2951,7 @@ class E3v3seDisplay:
             300,
             self.pd.extrusion_multiplier,
         )
-        self.lcd.draw_string(
+        if static: self.lcd.draw_string(
             False,
             self.lcd.font_8x8,
             self.color_white,
@@ -2631,7 +2962,7 @@ class E3v3seDisplay:
         )
 
         # fan speed area
-        self.lcd.draw_icon(True, self.ICON, self.icon_FanSpeed, 165, 262)
+        if static: self.lcd.draw_icon(True, self.ICON, self.icon_FanSpeed, 165, 262)
         self.lcd.draw_int_value(
             True,
             True,
@@ -2644,7 +2975,7 @@ class E3v3seDisplay:
             268,
             self.pd.fan_speed,
         )
-        self.lcd.draw_string(
+        if static: self.lcd.draw_string(
             False,
             self.lcd.font_8x8,
             self.color_white,
@@ -2655,7 +2986,7 @@ class E3v3seDisplay:
         )
 
         # Z offset area
-        self.lcd.draw_icon(True, self.ICON, self.icon_z_offset, 165, 294)
+        if static: self.lcd.draw_icon(True, self.ICON, self.icon_z_offset, 165, 294)
         self.lcd.draw_signed_float(
             True,
             self.lcd.font_8x8,
@@ -2668,8 +2999,6 @@ class E3v3seDisplay:
             self.pd.BABY_Z_VAR * 1000,
         )
 
-        if with_update:
-            time.sleep(0.005)
 
     def Draw_Title(self, title):
         self.lcd.draw_string(
@@ -2705,13 +3034,20 @@ class E3v3seDisplay:
             self.MBASE(line + 1) - 20,
         )
 
+    def _menu_icon(self, lib, icon, x, y):
+        # menu-row icons end above the row separator (MBASE + 17): tell the damage tracker,
+        # so the bottom row never counts as painting over the status bar
+        self.lcd.icon_damage_h = 31
+        try:
+            self.lcd.draw_icon(True, lib, icon, x, y)
+        finally:
+            self.lcd.icon_damage_h = 35
+
     def Draw_Menu_Icon(self, line, icon):
-        self.lcd.draw_icon(True, self.ICON, icon, 20, self.MBASE(line) - 14)
+        self._menu_icon(self.ICON, icon, 20, self.MBASE(line) - 14)
 
     def Draw_Menu_Text_Icon(self, line, text_icon):
-        self.lcd.draw_icon(
-            True, self.selected_language, text_icon, self.LBLX, self.MBASE(line) - 16
-        )
+        self._menu_icon(self.selected_language, text_icon, self.LBLX, self.MBASE(line) - 16)
 
     def Draw_Menu_Line(self, line, icon=False, label=False):
         if label:
@@ -2730,7 +3066,7 @@ class E3v3seDisplay:
                 self.color_background_black,
                 self.LBLX,
                 self.MBASE(line) - 5,
-                label,
+                label[:max(1, (self.lcd.screen_width - self.LBLX) // self.lcd.FONT_CELL[self.lcd.font_8x8][0])],
             )
         if icon:
             self.Draw_Menu_Icon(line, icon)
@@ -2838,217 +3174,124 @@ class E3v3seDisplay:
             self.HEADER_HEIGHT + 130,
         )
 
-    def Draw_Print_Confirmation_Buttons(self):
-        if self.select_confirm.now:
-            c1 = self.color_white
-            c2 = self.color_popup_background
-        elif self.select_cancel.now == 1:
-            c1 = self.color_popup_background
-            c2 = self.color_white
-        else:
-            c1 = self.color_popup_background
-            c2 = self.color_popup_background
-        self.lcd.draw_rectangle(1, c1, 12, 225, 97, 260)
-        self.lcd.draw_rectangle(1, c2, 136, 225, 221, 260)
-        self.lcd.draw_icon(
-            True,
-            self.selected_language,
-            self.icon_confirm_button,
-            14,
-            227
-        )
-        self.lcd.draw_icon(
-            True,
-            self.selected_language,
-            self.icon_cancel_button,
-            138,
-            227
-        )          
+    def fl_preview_pics(self):
+        n, s = self.fl_pic_id("preview_%s_normal" % self.ui_lang), self.fl_pic_id("preview_%s_sel" % self.ui_lang)
+        return (n, s) if n is not None and s is not None else None
 
-    def Draw_Printing_Screen(self):
-        # Tune
-        self.lcd.draw_icon(True, self.ICON, self.icon_tune, 12, 191)
-        self.lcd.draw_icon(False, self.selected_language, self.icon_TEXT_Tune, 12, 225)
-        # Pause
-        self.lcd.draw_icon(True, self.ICON, self.icon_pause, 86, 191)
-        self.lcd.draw_icon(False, self.selected_language, self.icon_TEXT_Pause, 86, 225)
-        # Stop
-        self.lcd.draw_icon(True, self.ICON, self.icon_stop, 160, 191)
-        self.lcd.draw_icon(False, self.selected_language, self.icon_TEXT_Stop, 160, 225)
-        # Print elapsed time
-        self.lcd.draw_icon(True, self.ICON, self.icon_print_time, 117, 77)
-        self.lcd.draw_icon(
-            True, self.selected_language, self.icon_text_printing_time, 170, 61
-        )
-        # Print remain time
-        self.lcd.draw_icon(True, self.ICON, self.icon_remain_time, 117, 138)
-        self.lcd.draw_icon(
-            True, self.selected_language, self.icon_text_remain_time, 170, 122
-        )
+    def Draw_Print_Confirmation_Buttons(self):
+        lcd = self.lcd
+        pics = self.fl_preview_pics() if self.checkkey == self.print_preview else None
+        if pics:
+            items = []
+            for i, on in enumerate((self.select_confirm.now, self.select_cancel.now == 1)):
+                x0 = 4 + i * 118
+                if self.rtl:
+                    x0 = 240 - x0 - 114
+                items.append((pics[1] if on else pics[0], x0, 286, 114, 30, (x0, 286)))
+            lcd.draw_pictures(items)
+            return
+        for i, (label, on) in enumerate((("Print", self.select_confirm.now), ("Back", self.select_cancel.now == 1))):
+            x0 = 4 + i * 118
+            fill = self.FL_PRIMARY if on else self.FL_BTN
+            lcd.draw_rectangle(1, fill, x0, 286, x0 + 113, 315)
+            lcd.draw_string(True, lcd.font_r8x16, 0xFFFF if on else self.FL_TEXT, fill,
+                            x0 + (114 - 8 * len(label)) // 2, 293, label)
 
     def Draw_Print_ProgressBar(self, Percentrecord=None):
-        if not Percentrecord:
-            Percentrecord = self.pd.getPercent()
-        progress_icon_id = self.icon_progress_0 + Percentrecord
-        self.lcd.draw_icon(True, self.GIF_ICON, progress_icon_id, 12, 75)
+        if Percentrecord is None:
+            Percentrecord = self.fl_percent()
+        pct = int(max(0, min(100, Percentrecord)))
+        lcd = self.lcd
+        big = self.FL_BIG_FONT if self.FL_BIG_FONT is not None else lcd.font_16x32
+        cw = lcd.FONT_CELL[big][0]
+        # right-aligned in 3 cells, "%" at a fixed spot after them: nothing overlaps, so an
+        # unchanged value sends nothing (a padded "17 " under the "%" resent both every second
+        # and blinked the sign)
+        num = "%3d" % pct
+        self.fl_text(112, 50, num, font=big)
+        self.fl_text(112 + cw * 3 + 2, 50 + lcd.FONT_CELL[big][1] - 24, "% ", color=self.FL_DIM, font=lcd.font_12x24)
+        w = int(223 * pct / 100)
+        if getattr(self, "_rd_pbar", None) != w:
+            self._rd_pbar = w
+            if w > 0:
+                self.fl_rect(self.FL_PRIMARY, 8, 152, 8 + w, 157)
+            if w < 223:
+                self.fl_rect(self.FL_HEAD, 8 + w + (1 if w else 0), 152, 231, 157)
+
+    def _fl_sd(self):
+        try:
+            return self.printer.lookup_object("virtual_sdcard").get_status(self.reactor.monotonic()) or {}
+        except Exception:
+            return {}
+
+    def fl_percent(self):
+        # printerInterface counts only an ACTIVE file, so a paused print read 0 % (panel);
+        # a paused file is still loaded (file_path set)
+        sd = self._fl_sd()
+        if sd.get("is_active") or sd.get("file_path"):
+            return sd.get("progress", 0) * 100
+        return 0
+
+    def fl_duration(self):
+        sd = self._fl_sd()
+        if sd.get("is_active") or sd.get("file_path"):
+            return (self.pd.job_Info or {}).get("print_duration") or 0
+        return 0
+
+    def fl_remain(self):
+        pct, dur = self.fl_percent(), self.fl_duration()
+        return dur / (pct / 100.0) - dur if pct else 0
 
     def Draw_Print_ProgressElapsed(self):
-        elapsed = self.pd.duration()  # print timer
-        self.lcd.draw_int_value(
-            True,
-            True,
-            1,
-            self.lcd.font_8x8,
-            self.color_white,
-            self.color_background_black,
-            2,
-            160,
-            100,
-            elapsed / 3600,
-        )
-        self.lcd.draw_string(
-            True,
-            self.lcd.font_8x8,
-            self.color_white,
-            self.color_background_black,
-            183,
-            100,
-            ":",
-        )
-        self.lcd.draw_int_value(
-            True,
-            True,
-            1,
-            self.lcd.font_8x8,
-            self.color_white,
-            self.color_background_black,
-            2,
-            190,
-            100,
-            (elapsed % 3600) / 60,
-        )
+        if self.fl_print_pics() and self.checkkey == self.PrintProcess:
+            self.fl_text(72, 160, self.rd_hm(self.fl_duration()), color=self.FL_DIM, font=self.lcd.font_r8x12, width=10)
+            return
+        self.fl_text(8, 160, "elapsed " + self.rd_hm(self.fl_duration()), color=self.FL_DIM,
+                     font=self.lcd.font_r8x12, width=18)
 
     def Draw_Print_ProgressRemain(self):
-        remain_time = self.pd.remain()
-        if not remain_time:
-            return  # time remaining is None during warmup.
-        self.lcd.draw_int_value(
-            True,
-            True,
-            1,
-            self.lcd.font_8x8,
-            self.color_white,
-            self.color_background_black,
-            2,
-            160,
-            166,
-            remain_time / 3600,
-        )
-        self.lcd.draw_string(
-            True,
-            self.lcd.font_8x8,
-            self.color_white,
-            self.color_background_black,
-            183,
-            166,
-            ":",
-        )
-        self.lcd.draw_int_value(
-            True,
-            True,
-            1,
-            self.lcd.font_8x8,
-            self.color_white,
-            self.color_background_black,
-            2,
-            190,
-            166,
-            (remain_time % 3600) / 60,
-        )
+        remain_time = self.fl_remain()
+        txt = self.rd_hm(remain_time) if remain_time else "--"
+        pics = self.fl_print_pics() and self.checkkey == self.PrintProcess
+        if not pics:
+            self.fl_text(112, 102, "left", color=self.FL_DIM, font=self.lcd.font_r8x12)
+        self.fl_text(112, 114, txt, font=self.lcd.font_12x24, width=7)
+        paused = self.pd.printingIsPaused()
+        chip = (txt + " left") if remain_time and len(txt) <= 5 else (txt if remain_time else "")
+        if pics:
+            key = "title_paused" if paused else "title_printing"
+            if getattr(self, "_fl_title", None) != (key, self.ui_lang):
+                if self.fl_word(key, 0, 2, 150, 22):
+                    self._fl_title = (key, self.ui_lang)
+            tchip = txt if remain_time else ""
+            if self.rtl:
+                self.lcd.draw_string(True, self.lcd.font_r8x16, self.FL_WARN if paused else self.FL_PRIMARY,
+                                     self.FL_PAGE, 8, 4, "%-10s" % tchip[:10])
+            else:
+                self.lcd.draw_string(True, self.lcd.font_r8x16, self.FL_WARN if paused else self.FL_PRIMARY,
+                                     self.FL_PAGE, 152, 4, "%10s" % tchip[:10])
+            return
+        self.fl_appbar("Paused" if paused else "Printing", chip,
+                       self.FL_WARN if paused else self.FL_PRIMARY)
 
     def Draw_Print_Preview(self):
-        self.Clear_Main_Window()
-
-        
-
-        self.lcd.draw_string_centered(
-            False,
-            self.lcd.font_8x8,
-            self.color_white,
-            self.color_background_black,
-            self.MENU_CHR_W,
-            self.MENU_CHR_W,
-            self.lcd.screen_width / 2,
-            self.HEADER_HEIGHT / 2,
-            self.pd.selectedFile.split('/')[-1][:28]
-        )
-
-        self.lcd.draw_icon(   # Draw preview image
-            False,
-            self.ICON,
-            self.icon_preview_placeholder,
-            self.lcd.screen_width / 2 - 48,
-            30
-        )
-
-        self.lcd.draw_icon(
-            False,
-            self.selected_language,
-            self.icon_TEXT_estimated_time,
-            12, 134
-        )
-        self.lcd.draw_icon(
-            False,
-            self.selected_language,
-            self.icon_TEXT_filament_used,
-            12, 159
-        )
-        self.lcd.draw_icon(
-            False,
-            self.selected_language,
-            self.icon_TEXT_layer_height,
-            12, 184
-        )
-
-        self.pd.scanMetadata()
-
-        # Show print information
-        self.lcd.draw_string(
-            False,
-            self.lcd.font_6x12,
-            self.color_white,
-            self.color_background_black,
-            self.lcd.screen_width - 80 if self.pd.metadata['estimated_time'] else 205,
-            134 + 5,
-            self.pd.metadata['estimated_time'] if self.pd.metadata['estimated_time'] else "N/A"
-        )
-
-        self.lcd.draw_string(
-            False,
-            self.lcd.font_6x12,
-            self.color_white,
-            self.color_background_black,
-            self.lcd.screen_width - 80 if self.pd.metadata['filament_used'] else 205,
-            159 + 5,
-            self.pd.metadata['filament_used'] if self.pd.metadata['filament_used'] else "N/A"
-        )
-
-        self.lcd.draw_string(
-            False,
-            self.lcd.font_6x12,
-            self.color_white,
-            self.color_background_black,
-            self.lcd.screen_width - 80 if self.pd.metadata['layer_height'] else 205,
-            184 + 5,
-            self.pd.metadata['layer_height'] if self.pd.metadata['layer_height'] else 'N/A'
-        )
-
-        self.select_confirm.set(1)
-        self.select_cancel.reset()
-
+        pics = self.fl_preview_pics() if self.checkkey == self.print_preview else None
+        if pics and self.fl_can_batch():
+            with self.fl_native():
+                return self.Draw_Print_Preview()
+        if pics:
+            # page, title word and both buttons in one dip, then the live values
+            self.lcd.cancel_bulk()
+            self.lcd.draw_pictures([(pics[0], 0, 0, 240, 320, None)])
+            self.fl_word("title_printfile", 0, 2, 150, 22)
+            self.Draw_Print_Confirmation_Buttons()
+            self.fl_preview_body(full=True)
+            return
+        self.fl_bg_card_page([(4, 117), (122, 235)])
+        self.fl_appbar("Print file?", "", self.FL_DIM)
+        self.fl_card(26, 278, "Preview")
+        self.fl_preview_body(full=True)
         self.Draw_Print_Confirmation_Buttons()
-
-        self.Draw_Status_Area()
 
     def Draw_Print_File_Menu(self):
         self.Clear_Title_Bar()
@@ -3258,16 +3501,16 @@ class E3v3seDisplay:
             self.color_background_black,
             50,
             215,
-            "github.com/jpcurti/",
+            "jpcurti/ender3-v3-se-",
         )
         self.lcd.draw_string(
             False,
             self.lcd.font_8x8,
             self.color_white,
             self.color_background_black,
-            30,
+            50,
             230,
-            "ender3-v3-se-klipper-with-display",
+            "klipper-with-display",
         )
         self.Draw_Status_Area()
 
@@ -3807,56 +4050,1457 @@ class E3v3seDisplay:
             "Press to exit"
         )
 
-    def Goto_MainMenu(self):
-        self.checkkey = self.MainMenu
-        self.Clear_Screen()
-        # Draw "Main" on header
-        self.lcd.draw_icon(
-            True, self.selected_language, self.icon_TEXT_header_main, 29, 1
-        )
+    # ---- redesign (Fluidd look) ------------------------------------------------------------
+    # Colours from Fluidd's dark theme (installed bundle) and its thermals (screenshot):
+    FL_PAGE = 0x18E4     # #1E1E20 page / app bar
+    FL_CARD = 0x2945     # #28282B card
+    FL_HEAD = 0x3186     # #333337 card heading
+    FL_BTN = 0x4A49      # #4A4A4F button
+    FL_PRIMARY = 0x24BE  # #2196F3
+    FL_TEXT = 0xDEDB     # #DBDBDC
+    FL_DIM = 0x8C51      # #888888 secondary
+    FL_NOZZLE = 0xFACB   # #FF5858
+    FL_BED = 0x1E3F      # #1EC5FF
+    FL_OK = 0x4D6A       # #4CAF50 success
+    FL_WARN = 0xFC60     # #FB8C00 warning
+    FL_ERR = 0xF22A      # #F44336 error
+    FL_ITEMS = ("Print", "Prepare", "Control", "Misc", "More")
+    # stock firmware only ever uses fonts up to 16x32; set lcd.font_24x48 here once the panel
+    # is confirmed to have it (None = 16x32)
+    FL_BIG_FONT = 6      # real 20x40 (ids 6-8 are all 20x40 on this panel; measured)
+    FL_MENU_Y0 = 202
+    FL_MENU_H = 23
 
-        self.icon_Print()
-        self.icon_Prepare()
-        self.icon_Control()
-        if self.pd.HAS_ONESTEP_LEVELING:
-            self.icon_Misc(self.select_page.now == 3)
+    # small helpers ------------------------------------------------------------------------
+    @staticmethod
+    def rd_hm(sec):
+        sec = int(sec or 0)
+        h, m = sec // 3600, (sec % 3600) // 60
+        return ("%dh %02dm" % (h, m)) if h else ("%dm" % m)
+
+    def fl_text(self, x, y, txt, color=None, bg=None, font=None, width=None):
+        """Opaque text; width pads with spaces so shorter values erase longer old ones.
+        Right-to-left UI: the field is mirrored and the text right-aligned inside it."""
+        lcd = self.lcd
+        font = font if font is not None else lcd.font_r8x16
+        if width:
+            txt = txt[:width].rjust(width) if self.rtl else ("%-" + str(width) + "s") % txt[:width]
+        if not txt:
+            return
+        if self.rtl:
+            x = lcd.screen_width - x - lcd.FONT_CELL[font][0] * len(txt)
+        lcd.draw_string(True, font, self.FL_TEXT if color is None else color,
+                        self.FL_CARD if bg is None else bg, x, y, txt)
+
+    # stored pictures (custom tjc.tft) -------------------------------------------------------
+    def fl_pic_id(self, name):
+        return self.fl_pics.get(name)
+
+    def fl_rect(self, color, x0, y0, x1, y1):
+        """Filled rectangle, mirrored for right-to-left pages."""
+        if self.rtl:
+            x0, x1 = self.lcd.screen_width - 1 - x1, self.lcd.screen_width - 1 - x0
+        self.lcd.draw_rectangle(1, color, x0, y0, x1, y1)
+
+    def fl_word(self, key, x, y, w, h):
+        """Small pre-rendered word (state chip, job state) in the UI language; x is the LTR x."""
+        idx = self.fl_pic_id("%s_%s" % (key, self.ui_lang))
+        if idx is None:
+            return False
+        if self.rtl:
+            x = self.lcd.screen_width - x - w
+        self.lcd.draw_pictures([(idx, x, y, w, h, None)])
+        return True
+
+    FL_TITLE_KEYS = {"Objects": "title_objects", "Macros": "title_macros"}
+    FL_CHIPWORD_KEYS = {"confirm?": "chip_confirm", "sent": "chip_sent"}
+
+    def fl_list_pics(self):
+        return bool(self.fl_pics) and self.checkkey in (self.ObjectsPage, self.MacrosPage) and \
+            self.fl_pic_id("back_norm_%s" % self.ui_lang) is not None
+
+    def fl_row_label(self, y, label, sel, fill, back=False, font=None):
+        """List row label: stored 'Back' picture, else the text (right-aligned for Arabic)."""
+        lcd = self.lcd
+        if back and self.fl_list_pics():
+            idx = self.fl_pic_id("back_%s_%s" % ("sel" if sel else "norm", self.ui_lang))
+            lcd.draw_pictures([(idx, 4, y, 232, 20, None)])
+            return
+        font = font or lcd.font_r8x16
+        col = 0xFFFF if sel else self.FL_TEXT
+        if self.rtl:
+            lcd.draw_string(True, font, col, fill, 240 - 12 - 8 * len(label), y + 2, label)
         else:
-            self.icon_StartInfo(self.select_page.now == 3)
+            lcd.draw_string(True, font, col, fill, 12, y + 2, label)
 
-    def Goto_PrintProcess(self):
-        self.checkkey = self.PrintProcess
-        self.Clear_Main_Window()
-        # Draw "Printing" on header
-        self.lcd.draw_icon(
-            True, self.selected_language, self.icon_TEXT_header_printing, 29, 1
-        )
-        self.Draw_Printing_Screen()
+    def fl_set_language(self, lang, save=True):
+        lang = "ar" if lang == "ar" else "en"
+        self.ui_lang, self.rtl = lang, lang == "ar"
+        # stock menus: the Arabic labels live in the German slots of the custom tft
+        self.selected_language = self.languages["german" if self.rtl else "english"]
+        if save:
+            self.fl_run_gcode("SAVE_VARIABLE VARIABLE=display_language VALUE='\"%s\"'" % lang)
 
+    def fl_saved_language(self):
+        try:
+            sv = self.printer.lookup_object("save_variables")
+            return sv.allVariables.get("display_language")
+        except Exception:
+            return None
+
+    def fl_bg_card_page(self, buttons):
+        """Backgrounds of a card page (app bar, card 26-278, button row) painted straight to
+        their final colours, no full-screen clear. buttons = [(x0, x1)] drawn later."""
+        lcd = self.lcd
+        W, H = lcd.screen_width - 1, lcd.screen_height - 1
+        lcd.cancel_bulk()
+        lcd.draw_rectangle(1, self.FL_PAGE, 0, 0, W, 25)
+        lcd.draw_rectangle(1, self.FL_HEAD, 0, 26, W, 45)
+        lcd.draw_rectangle(1, self.FL_CARD, 0, 46, W, 278)
+        lcd.draw_rectangle(1, self.FL_PAGE, 0, 279, W, 285)
+        lcd.draw_rectangle(1, self.FL_PAGE, 0, 316, W, H)
+        x = 0
+        for x0, x1 in buttons:
+            if x0 > x:
+                lcd.draw_rectangle(1, self.FL_PAGE, x, 286, x0 - 1, 315)
+            x = x1 + 1
+        if x <= W:
+            lcd.draw_rectangle(1, self.FL_PAGE, x, 286, W, 315)
+
+    # ---- latest-wins redraws -----------------------------------------------------------------
+    def _lcd_busy(self):
+        l = self.lcd
+        return bool(getattr(l, "_txq", None)) or getattr(l, "_ack", None) is not None
+
+    def fl_coalesce(self, key, fn):
+        """Knob redraws: draw now if the link is idle, else keep only the LATEST request and draw
+        it when the panel is free. Spinning faster than a full list redraw (~0.15 s) used to
+        queue every step and lag up to ~1 s on the panel (30 fps)."""
+        pend = self.__dict__.setdefault("_pend", {})
+        pend[key] = (self.checkkey, fn)
+        if not self._lcd_busy() or not hasattr(self.lcd, "_txq"):
+            self._run_pend()
+            return
+        if getattr(self, "_pend_timer", None) is None:
+            self._pend_timer = self.reactor.register_timer(self._pend_cb)
+        self.reactor.update_timer(self._pend_timer, self.reactor.monotonic() + 0.01)
+
+    def _run_pend(self):
+        pend = self.__dict__.get("_pend") or {}
+        items, self._pend = list(pend.values()), {}
+        for ck, fn in items:
+            if ck == self.checkkey:                # the page is still the one that asked
+                fn()
+
+    def _pend_cb(self, eventtime):
+        if not getattr(self, "_pend", None):
+            return self.reactor.NEVER
+        if self._lcd_busy():
+            return eventtime + 0.01
+        self._run_pend()
+        return self.reactor.NEVER
+
+    def fl_can_batch(self):
+        return bool(self.fl_pics) and hasattr(self.lcd, "_txq") and not isinstance(self.lcd, NativeBatch)
+
+    @contextlib.contextmanager
+    def fl_native(self):
+        """Draw calls inside become one native dip (stored-picture mode only)."""
+        if isinstance(self.lcd, NativeBatch) or not self.fl_pics or not hasattr(self.lcd, "_txq"):
+            yield
+            return
+        real = self.lcd
+        batch = NativeBatch(real)
+        self.lcd = batch
+        try:
+            yield
+        finally:
+            self.lcd = real
+            if batch.items:
+                real.draw_pictures(batch.items)
+
+    def fl_clear(self):
+        """Full-screen page fill (stock code never uses the 0x52 clear command) and drop any
+        half-sent thumbnail from the previous page."""
+        self.lcd.cancel_bulk()
+        self._fl_title = self._fl_chipw = self._fl_hdr = None     # stored words: redraw on this page
+        self.lcd.draw_rectangle(1, self.FL_PAGE, 0, 0, self.lcd.screen_width - 1, self.lcd.screen_height - 1)
+
+    def fl_card(self, y0, y1, title, right=""):
+        lcd = self.lcd
+        # heading and body side by side: every pixel painted once, straight to its colour
+        lcd.draw_rectangle(1, self.FL_HEAD, 0, y0, lcd.screen_width - 1, y0 + 19)
+        lcd.draw_rectangle(1, self.FL_CARD, 0, y0 + 20, lcd.screen_width - 1, y1)
+        lcd.draw_string(True, lcd.font_r8x16, self.FL_TEXT, self.FL_HEAD, 8, y0 + 2, title)
+        if right:
+            lcd.draw_string(True, lcd.font_r8x12, self.FL_DIM, self.FL_HEAD, 232 - 8 * len(right), y0 + 4, right)
+
+    def fl_appbar(self, title, chip, chip_color, chip_key=None):
+        lcd = self.lcd
+        if self.fl_list_pics() and title in self.FL_TITLE_KEYS:
+            tk = self.FL_TITLE_KEYS[title]
+            if getattr(self, "_fl_title", None) != (tk, self.ui_lang):
+                if self.fl_word(tk, 0, 2, 150, 22):
+                    self._fl_title = (tk, self.ui_lang)
+            ck = self.FL_CHIPWORD_KEYS.get(chip)
+            if ck:
+                if getattr(self, "_fl_chipw", None) != (ck, self.ui_lang):
+                    self.fl_word(ck, 152, 2, 80, 22)
+                    self._fl_chipw = (ck, self.ui_lang)
+                return
+            self._fl_chipw = None
+            txt = chip.split(" ")[0] if self.rtl else chip      # Arabic: the number only
+            if self.rtl:
+                lcd.draw_string(True, lcd.font_r8x16, chip_color, self.FL_PAGE, 8, 4, "%-10s" % txt[:10])
+            else:
+                lcd.draw_string(True, lcd.font_r8x16, chip_color, self.FL_PAGE, 152, 4, "%10s" % txt[:10])
+            return
+        if self.checkkey == self.MainMenu and self.fl_pics and chip_key:
+            # title is part of the stored page; the chip is a stored word in the UI language
+            if getattr(self, "_fl_chip", None) != (chip_key, self.ui_lang):
+                if self.fl_word(chip_key, 152, 2, 80, 22):
+                    self._fl_chip = (chip_key, self.ui_lang)
+                    return
+            else:
+                return
+        lcd.draw_string(True, lcd.font_r8x16, self.FL_TEXT, self.FL_PAGE, 8, 4, "%-18s" % title[:18])
+        lcd.draw_string(True, lcd.font_r8x16, chip_color, self.FL_PAGE, 232 - 8 * 10, 4, "%10s" % chip[:10])
+
+    def fl_heaters(self):
+        et = self.reactor.monotonic()
+        out = []
+        for name, obj, col in (("Nozzle", "extruder", self.FL_NOZZLE), ("Bed", "heater_bed", self.FL_BED)):
+            try:
+                st = self.printer.lookup_object(obj).get_status(et)
+            except Exception:
+                st = {}
+            out.append((name, col, float(st.get("temperature", 0.0)), float(st.get("target", 0.0)),
+                        float(st.get("power", 0.0))))
+        return out
+
+    def fl_state(self):
+        js = (self.pd.job_Info or {}).get("state")
+        if js == "printing":
+            return "Printing", self.FL_PRIMARY
+        if js == "paused":
+            return "Paused", self.FL_WARN
+        hs = self.fl_heaters()
+        if all(t <= 0 for _, _, _, t, _ in hs):
+            return "Idle", self.FL_DIM
+        if all(t <= 0 or abs(c - t) <= 2 for _, _, c, t, _ in hs):
+            return "Ready", self.FL_OK
+        return "Heating", self.FL_WARN
+
+    FL_CHIP_KEYS = {"Idle": "chip_idle", "Ready": "chip_ready", "Heating": "chip_heating",
+                    "Printing": "chip_printing", "Paused": "chip_paused"}
+
+    def fl_heater_rows(self, y0, row_h, full, big=True):
+        """Fluidd thermals table: colour mark, name, power, actual / target, power bar."""
+        lcd = self.lcd
+        for i, (name, col, cur, tgt, pwr) in enumerate(self.fl_heaters()):
+            y = y0 + i * row_h
+            baked = self.fl_pics and (self.checkkey == self.MainMenu or
+                                      (self.checkkey == self.PrintProcess and self.fl_print_pics()) or
+                                      (self.checkkey == self.print_preview and self.fl_preview_pics()))
+            if full and not baked:
+                self.fl_rect(col, 6, y + 2, 9, y + 17)
+                self.fl_text(16, y + 2, name)
+            self.fl_text(82, y + 4, ("%d%%" % round(pwr * 100)) if tgt > 0 else "off",
+                         color=self.FL_DIM, font=lcd.font_r8x12, width=4)
+            if big:
+                self.fl_text(120, y - 2, "%3d" % round(cur), font=lcd.font_12x24)
+            else:
+                self.fl_text(132, y + 2, "%3d" % round(cur))
+            self.fl_text(160, y + 2, ("/%d" % round(tgt)) if tgt > 0 else "/off", color=self.FL_DIM, width=5)
+            w = int(224 * max(0.0, min(1.0, pwr))) if tgt > 0 else 0
+            key = "_fl_pbar_%d" % y
+            if full or getattr(self, key, None) != w:
+                setattr(self, key, w)
+                if w > 0:
+                    self.fl_rect(col, 6, y + 22, 6 + w, y + 23)
+                if w < 224:
+                    self.fl_rect(self.FL_HEAD, 6 + w + (1 if w else 0), y + 22, 230, y + 23)
+
+    @staticmethod
+    def fl_pick_thumb(info, size_px, max_rects):
+        """Finest thumbnail resolution that divides size_px and stays within max_rects."""
+        ths = (info or {}).get("thumbs") or {}
+        fits = [n for n in sorted(ths, reverse=True) if size_px % n == 0]
+        for n in fits:
+            if len(ths[n][2]) <= max_rects:
+                return ths[n]
+        if fits:
+            return ths[fits[-1]]
+        return (info or {}).get("thumb")
+
+    def fl_thumb(self, x, y, scale, filename, size_px):
+        """Draw the file's thumbnail (or a placeholder box until it is ready)."""
+        lcd = self.lcd
+        info = self.rd_job.get(filename) if filename else None
+        if info is None and filename:
+            info = self.rd_job.cache.get(filename)   # may have completed synchronously
+        # link budget: ~14 B per rectangle at 4 KB/s -> 48 px slot ~0.3 s, 96 px slot ~0.5 s
+        th = self.fl_pick_thumb(info, size_px, 90 if size_px <= 48 else 140) if info else None
+        if not th:
+            lcd.draw_rectangle(1, self.FL_HEAD, x, y, x + size_px - 1, y + size_px - 1)
+            return False
+        n, cols, rects = th
+        lcd.cancel_bulk()       # one thumbnail at a time: never let an older one paint over this
+        s = max(1, size_px // n)
+        real = lcd._lcd if isinstance(lcd, NativeBatch) else lcd
+        if self.fl_pics and hasattr(real, "_txq") and hasattr(real, "native_bulk"):
+            # picture mode: the thumbnail as low-priority NATIVE fills after the page
+            items = [("fill", x, y, n * s, n * s, cols[0])]
+            for ci, gx0, gy0, gx1, gy1 in rects:
+                items.append(("fill", x + gx0 * s, y + gy0 * s, (gx1 - gx0 + 1) * s, (gy1 - gy0 + 1) * s, cols[ci]))
+            real.native_bulk(items)
+            return True
+        lcd.draw_rectangle(1, cols[0], x, y, x + n * s - 1, y + n * s - 1)
+        by_col = {}
+        for ci, gx0, gy0, gx1, gy1 in rects:
+            by_col.setdefault(ci, []).append((x + gx0 * s, y + gy0 * s, x + (gx1 + 1) * s - 1, y + (gy1 + 1) * s - 1))
+        for ci in sorted(by_col):
+            lcd.fill_rects(cols[ci], by_col[ci], bulk=True)
+        return True
+
+    def fl_gcode_dir(self):
+        try:
+            return self.printer.lookup_object("virtual_sdcard").sdcard_dirname
+        except Exception:
+            return os.path.expanduser("~/printer_data/gcodes")
+
+    def fl_job_ready(self, filename):
+        """Job metadata / thumbnail arrived (reactor thread): fill in whatever shows it."""
+        if self.checkkey == self.MainMenu:
+            self.fl_home_job(full=True)
+        elif self.checkkey == self.PrintProcess and filename == self.pd.file_name:
+            self.fl_thumb(8, 50, 2, filename, 96)
+        elif self.checkkey == self.print_preview and filename == self.pd.selectedFile:
+            self.fl_preview_body(full=True)
+
+    # home ---------------------------------------------------------------------------------
+    def rd_menu_move(self, old, new):
+        """Selection move: both bar rectangles back to back (one link window), then labels."""
+        lcd = self.lcd
+        n, s = self.fl_pic_id("home_%s_normal" % self.ui_lang), self.fl_pic_id("home_%s_sel" % self.ui_lang)
+        if n is not None and s is not None:
+            # stored pages: old row from the normal page, new row from the selected page (one dip)
+            items = []
+            for i, idx in ((old, n), (new, s)):
+                y = self.FL_MENU_Y0 + i * self.FL_MENU_H
+                items.append((idx, 0, y, 240, self.FL_MENU_H - 2, (0, y)))
+            lcd.draw_pictures(items)
+            return
+        rows = ((old, False), (new, True))
+        for i, sel in rows:
+            y = self.FL_MENU_Y0 + i * self.FL_MENU_H
+            lcd.draw_rectangle(1, self.FL_PRIMARY if sel else self.FL_PAGE, 4, y, 235, y + self.FL_MENU_H - 3)
+        for i, sel in rows:
+            y = self.FL_MENU_Y0 + i * self.FL_MENU_H
+            lcd.draw_string(True, lcd.font_r8x16, 0xFFFF if sel else self.FL_TEXT,
+                            self.FL_PRIMARY if sel else self.FL_PAGE, 16, y + 3, self.FL_ITEMS[i])
+
+    def rd_menu_row(self, i, selected):
+        lcd = self.lcd
+        y = self.FL_MENU_Y0 + i * self.FL_MENU_H
+        fill = self.FL_PRIMARY if selected else self.FL_PAGE
+        lcd.draw_rectangle(1, fill, 4, y, 235, y + self.FL_MENU_H - 3)
+        lcd.draw_string(True, lcd.font_r8x16, 0xFFFF if selected else self.FL_TEXT, fill, 16, y + 3, self.FL_ITEMS[i])
+
+    def fl_home_job(self, full=False):
+        """Job card: current/last file thumbnail, name, result."""
+        ps = self.pd.job_Info or {}
+        fname = ps.get("filename") or ""
+        state = ps.get("state") or ""
+        last = self.rd_job.last_job if not fname else None
+        if not fname and last:
+            fname = last.get("filename") or ""
+            state = last.get("status") or ""
+        key = (fname, state, bool(self.rd_job.cache.get(fname, {}).get("thumb")))
+        if not full and getattr(self, "_fl_job_key", None) == key:
+            return
+        self._fl_job_key = key
+        lcd = self.lcd
+        pics = bool(self.fl_pics) and self.checkkey == self.MainMenu
+        fresh = pics and getattr(self, "_fl_page_fresh", False) and getattr(self, "_fl_jobwords", None) == (
+            fname, state, self.ui_lang, bool(ps.get("filename")))
+        if pics and not fresh:
+            self.fl_rect(self.FL_HEAD, 0, 112, 239, 131); self.fl_rect(self.FL_CARD, 0, 132, 239, 196)
+            self.fl_word("jobt_job" if ps.get("filename") else "jobt_last", 0, 112, 120, 20)
+        elif not pics:
+            self.fl_card(112, 196, "Job" if ps.get("filename") else "Last job")
+        if not fname:
+            if not (pics and (fresh or self.fl_word("js_none", 8, 150, 200, 16))):
+                self.fl_text(8, 150, "No print yet", color=self.FL_DIM)
+            return
+        self.fl_thumb(184 if self.rtl else 8, 138, 1, fname, 48)
+        base = fname.split("/")[-1]
+        self.fl_text(64, 138, base[:21], font=lcd.font_r8x12, width=21)
+        self.fl_text(64, 152, base[21:42], font=lcd.font_r8x12, width=21)
+        res = {"complete": ("Completed", self.FL_OK), "completed": ("Completed", self.FL_OK),
+               "cancelled": ("Cancelled", self.FL_ERR), "error": ("Error", self.FL_ERR),
+               "klippy_shutdown": ("Interrupted", self.FL_ERR), "printing": ("Printing", self.FL_PRIMARY),
+               "paused": ("Paused", self.FL_WARN)}.get(state, ("Ready to print", self.FL_DIM))
+        wkey = {"Completed": "js_completed", "Cancelled": "js_cancelled", "Error": "js_error",
+                "Interrupted": "js_interrupted", "Printing": "js_printing", "Paused": "js_paused",
+                "Ready to print": "js_ready"}[res[0]]
+        if not (pics and (fresh or self.fl_word(wkey, 64, 170, 128, 16))):
+            self.fl_text(64, 170, res[0], color=res[1], width=16)
+        dur = (last or {}).get("print_duration") if last else ps.get("print_duration")
+        if dur:
+            self.fl_text(64, 184, self.rd_hm(dur), color=self.FL_DIM, font=lcd.font_r8x12, width=12)
+
+    def fl_job_state(self):
+        ps = self.pd.job_Info or {}
+        fname = ps.get("filename") or ""
+        state = ps.get("state") or ""
+        last = self.rd_job.last_job if not fname else None
+        if not fname and last:
+            fname = last.get("filename") or ""
+            state = last.get("status") or ""
+        res = {"complete": "js_completed", "completed": "js_completed", "cancelled": "js_cancelled",
+               "error": "js_error", "klippy_shutdown": "js_interrupted", "printing": "js_printing",
+               "paused": "js_paused"}.get(state, "js_ready")
+        return ps, fname, state, last, ("js_none" if not fname else res)
+
+    def fl_home_words(self):
+        """Stored words of the home page (state chip, job title, job state) right after the page
+        picture, so they merge into its dip: no mode switch between binary frames."""
+        st, _ = self.fl_state()
+        ck = self.FL_CHIP_KEYS.get(st)
+        if ck and self.fl_word(ck, 152, 2, 80, 22):
+            self._fl_chip = (ck, self.ui_lang)
+        ps, fname, state, last, wkey = self.fl_job_state()
+        self.fl_word("jobt_job" if ps.get("filename") else "jobt_last", 0, 112, 120, 20)
+        if wkey == "js_none":
+            self.fl_word(wkey, 8, 150, 200, 16)
+        else:
+            self.fl_word(wkey, 64, 170, 128, 16)
+        self._fl_jobwords = (fname, state, self.ui_lang, ps.get("filename") is not None and bool(ps.get("filename")))
+
+    def fl_aux_temps(self):
+        """MCU / host temperature sensors, as in Fluidd's thermals card."""
+        et, out = self.reactor.monotonic(), []
+        for label, name in (("MCU", "temperature_sensor mcu_temp"), ("Host", "temperature_sensor raspberry_pi")):
+            try:
+                t = self.printer.lookup_object(name).get_status(et).get("temperature")
+            except Exception:
+                t = None
+            if t is not None:
+                out.append("%s %d" % (label, round(t)))
+        return "  ".join(out)
+
+    def Draw_Main_Status(self, full=False):
+        """Home live part: app bar chip, thermals, job card."""
+        st, col = self.fl_state()
+        if full and not getattr(self, "_fl_page_fresh", False):
+            self._fl_chip = None
+        self.fl_appbar("Ender 3 V3 SE", st, col, chip_key=self.FL_CHIP_KEYS.get(st))
+        aux = self.fl_aux_temps()
+        if aux or full:
+            if self.rtl:
+                self.lcd.draw_string(True, self.lcd.font_r8x12, self.FL_DIM, self.FL_HEAD, 8, 30, "%-16s" % aux[:16])
+            else:
+                self.lcd.draw_string(True, self.lcd.font_r8x12, self.FL_DIM, self.FL_HEAD, 104, 30, "%16s" % aux[:16])
+        self.fl_heater_rows(48, 30, full)
+        self.fl_home_job(full)
+
+
+    # objects page (exclude parts) + current-layer G-code preview ---------------------------
+    MAP_X0, MAP_Y0, MAP_PX = 40, 48, 160          # bed map square on screen
+    OBJ_ROWS, OBJ_ROW_H, OBJ_Y0 = 4, 22, 222
+
+    def fl_bed(self):
+        try:
+            mx = self.printer.lookup_object("toolhead").get_status(self.reactor.monotonic())["axis_maximum"]
+            return (float(mx[0]) or 220.0, float(mx[1]) or 220.0)
+        except Exception:
+            return (220.0, 220.0)
+
+    def fl_objects(self):
+        try:
+            st = self.printer.lookup_object("exclude_object").get_status(self.reactor.monotonic())
+        except Exception:
+            st = {}
+        return (list(st.get("objects") or []), list(st.get("excluded_objects") or []), st.get("current_object"))
+
+    @staticmethod
+    def fl_obj_label(name):
+        m = re.match(r"(.*?)(?:_id_\d+)?(?:_copy_(\d+))?$", name or "", re.I)
+        base = ((m.group(1) if m else name) or name).replace("_", " ")
+        base = base[:1].upper() + base[1:].lower()      # Klipper upper-cases names: BODY7 -> Body7
+        cp = m.group(2) if m else None
+        return (base + (" #%d" % (int(cp) + 1) if cp and cp != "0" else ""))[:22]
+
+    @classmethod
+    def fl_obj_labels(cls, names, width=18):
+        """Row labels that tell parts apart in `width` chars: slicer names often share a long
+        prefix (Elephant_3D_puzzle_12_rep_STL_26_id_..), which truncation would leave identical."""
+        full = []
+        for n in names:
+            m = re.match(r"(.*?)(?:_id_\d+)?(?:_copy_(\d+))?$", n or "", re.I)
+            base = ((m.group(1) if m else n) or n or "").replace("_", " ").split()
+            cp = m.group(2) if m else None
+            full.append((base, cp))
+        k = 0
+        if len(full) > 1:
+            while all(len(b) > k + 1 for b, _ in full) and len({b[k].lower() for b, _ in full}) == 1:
+                k += 1
+            if k and all(b[k].isdigit() for b, _ in full):
+                k -= 1                       # keep the word before a bare number: "...Stl 26"
+        out = []
+        for b, cp in full:
+            words = b[k:] if k and len(" ".join(b)) > width else b
+            t = " ".join(words)
+            t = t[:1].upper() + t[1:].lower()
+            if k and words is not b:
+                t = "..." + t
+            out.append(t + (" #%d" % (int(cp) + 1) if cp and cp != "0" else ""))
+        seen = {}
+        for i, t in enumerate(out):
+            seen.setdefault(t[:width], []).append(i)
+        for t, idx in seen.items():
+            if len(idx) > 1:
+                for j, i in enumerate(idx):
+                    tag = " #%d" % (j + 1)
+                    out[i] = out[i][:width - len(tag)].rstrip() + tag
+        return [t[:width] for t in out]
+
+    def fl_map_xy(self, x, y):
+        bw, bh = self.fl_bed()
+        return (self.MAP_X0 + int(x / bw * (self.MAP_PX - 1)), self.MAP_Y0 + self.MAP_PX - 1 - int(y / bh * (self.MAP_PX - 1)))
+
+    def fl_obj_outlines(self, only=None):
+        lcd = self.lcd
+        objs, excl, cur = self.fl_objects()
+        sel = self.obj_sel - 1
+        boxes = []
+        for i, o in enumerate(objs):
+            poly = o.get("polygon") or []
+            if not poly:
+                continue
+            xs = [pt[0] for pt in poly]; ys = [pt[1] for pt in poly]
+            x0, y1 = self.fl_map_xy(min(xs), min(ys)); x1, y0 = self.fl_map_xy(max(xs), max(ys))
+            if only is None or o.get("name") in only or i == sel:
+                boxes.append((i, o.get("name"), x0, y0, x1, y1))
+        # rings first (erase old selection), the selected ring last so neighbours cannot cut it
+        for i, name, x0, y0, x1, y1 in boxes:
+            if i != sel:
+                lcd.draw_rectangle(0, self.FL_PAGE, x0 - 2, y0 - 2, x1 + 2, y1 + 2)
+        for i, name, x0, y0, x1, y1 in boxes:
+            col = self.FL_ERR if name in excl else (self.FL_PRIMARY if name == cur else self.FL_DIM)
+            lcd.draw_rectangle(0, col, x0, y0, x1, y1)
+            if name in excl:
+                lcd.draw_line(self.FL_ERR, x0, y0, x1, y1)
+                lcd.draw_line(self.FL_ERR, x0, y1, x1, y0)
+        for i, name, x0, y0, x1, y1 in boxes:
+            if i == sel:
+                lcd.draw_rectangle(0, 0xFFFF, x0 - 2, y0 - 2, x1 + 2, y1 + 2)
+
+    def fl_cur_layer(self):
+        """(layer index 0-based or None, total or None) for the running file.
+        Order: reader byte position in the layer index (exact), slicer's SET_PRINT_STATS_INFO,
+        then live Z (can jump ahead on Z-hops, so last)."""
+        if not self.pd.file_name:
+            return None, None
+        path = os.path.join(self.fl_gcode_dir(), self.pd.file_name or "")
+        ls = self.rd_layers.layers(path)
+        info = (self.pd.job_Info or {}).get("info") or {}
+        total = len(ls) if ls else info.get("total_layer")
+        et = self.reactor.monotonic()
+        try:
+            pos = self.printer.lookup_object("virtual_sdcard").get_status(et).get("file_position")
+        except Exception:
+            pos = None
+        if ls and pos:
+            return self.rd_layers.layer_for_pos(path, pos), total
+        if info.get("current_layer"):
+            return int(info["current_layer"]) - 1, total
+        try:
+            z = self.printer.lookup_object("gcode_move").get_status(et)["gcode_position"][2]
+        except Exception:
+            z = None
+        return (self.rd_layers.layer_for_z(path, z) if (ls and z is not None) else None), total
+
+    fl_obj_layer = fl_cur_layer
+
+    def fl_obj_map(self, full=False):
+        lcd = self.lcd
+        layer, total = self.fl_obj_layer()
+        path = os.path.join(self.fl_gcode_dir(), self.pd.file_name or "")
+        rects = self.rd_layers.get(path, layer, self.fl_bed()) if layer is not None else None
+        key = (layer, rects is not None, total)
+        if not full and key == getattr(self, "_obj_map_key", None):
+            return
+        self._obj_map_key = key
+        if self.fl_list_pics():
+            if getattr(self, "_fl_hdr", None) != self.ui_lang:
+                self.fl_word("hdr_layer", 0, 26, 90, 20)
+                self._fl_hdr = self.ui_lang
+            self.fl_text(96, 28, ("%d/%s" % (layer + 1, total or "?")) if layer is not None else "...",
+                         bg=self.FL_HEAD, width=9)
+        else:
+            self.fl_text(8, 28, ("Layer %d/%s" % (layer + 1, total or "?")) if layer is not None else "Layer ...",
+                         bg=self.FL_HEAD, width=14)
+        lcd.cancel_bulk()
+        lcd.draw_rectangle(1, self.FL_PAGE, self.MAP_X0 - 3, self.MAP_Y0 - 3,
+                           self.MAP_X0 + self.MAP_PX + 2, self.MAP_Y0 + self.MAP_PX + 2)
+        self._obj_noz = None                     # the frame repaint erased the nozzle ticks
+        if rects:
+            n = self.rd_layers.cells
+            s = self.MAP_PX // n
+            boxes = [(self.MAP_X0 + gx0 * s, self.MAP_Y0 + gy0 * s, self.MAP_X0 + (gx1 + 1) * s - 1,
+                      self.MAP_Y0 + (gy1 + 1) * s - 1) for _, gx0, gy0, gx1, gy1 in rects]
+            lcd.bulk_done_cb = self.fl_obj_outlines_if_here
+            lcd.fill_rects(self.FL_BTN, boxes, bulk=True)
+        self.fl_obj_outlines()
+
+    def fl_obj_outlines_if_here(self):
+        if self.checkkey == self.ObjectsPage:
+            self.fl_obj_outlines()
+
+    def fl_obj_list(self, rows=None):
+        """rows: item indices to repaint (None = all visible); a scroll repaints all."""
+        if self.fl_list_pics() and self.fl_can_batch():
+            with self.fl_native():
+                return self.fl_obj_list(rows)
+        lcd = self.lcd
+        objs, excl, cur = self.fl_objects()
+        top0 = self.obj_top
+        _names = [o.get("name") for o in objs]
+        items = [("Back", None)] + list(zip(self.fl_obj_labels(_names), _names))
+        self.obj_sel = max(0, min(self.obj_sel, len(items) - 1))
+        if self.obj_sel < self.obj_top:
+            self.obj_top = self.obj_sel
+        if self.obj_sel >= self.obj_top + self.OBJ_ROWS:
+            self.obj_top = self.obj_sel - self.OBJ_ROWS + 1
+        if top0 != self.obj_top:
+            rows = None
+        texts = []
+        for r in range(self.OBJ_ROWS):
+            i = self.obj_top + r
+            if rows is not None and i not in rows:
+                continue
+            y = self.OBJ_Y0 + r * self.OBJ_ROW_H
+            sel = i == self.obj_sel
+            fill = self.FL_PRIMARY if sel else self.FL_PAGE
+            if i >= len(items):
+                lcd.draw_rectangle(1, self.FL_PAGE, 4, y, 235, y + self.OBJ_ROW_H - 3)
+                continue
+            label, name = items[i]
+            state = ""
+            col = 0xFFFF if sel else self.FL_TEXT
+            if name in excl:
+                state, col = "excluded", (0xFFFF if sel else self.FL_DIM)
+            elif name and name == cur:
+                state = "printing"
+            if not (i == 0 and self.fl_list_pics()):
+                lcd.draw_rectangle(1, fill, 4, y, 235, y + self.OBJ_ROW_H - 3)
+            texts.append((col, fill, y, label[:18], sel, state, i == 0))
+        # rectangles first (bar swap in one link window), then labels on the cleared rows
+        pics = self.fl_list_pics()
+        for col, fill, y, label, sel, state, back in texts:
+            if back and pics:
+                self.fl_row_label(y, label, sel, fill, back=True)
+                continue
+            if self.rtl:
+                lcd.draw_string(True, lcd.font_r8x16, col, fill, 240 - 12 - 8 * len(label), y + 2, label)
+            else:
+                lcd.draw_string(True, lcd.font_r8x16, col, fill, 12, y + 2, label)
+            if state:
+                sk = "st_%s_%s_%s" % (state, "sel" if sel else "norm", self.ui_lang)
+                idx = self.fl_pic_id(sk) if pics else None
+                sx = 8 if self.rtl else 168
+                if idx is not None:
+                    lcd.draw_pictures([(idx, sx, y + 3, 64, 16, None)])
+                else:
+                    lcd.draw_string(True, lcd.font_r8x12, 0xFFFF if sel else self.FL_DIM, fill,
+                                    (8 if self.rtl else 232 - 8 * len(state)), y + 5, state)
+        n_left = len([o for o in objs if o.get("name") not in excl])
+        armed = getattr(self, "_obj_armed", None)
+        if armed and time.time() - armed[1] < 6:
+            self.fl_appbar("Objects", "confirm?", self.FL_WARN)
+        else:
+            self.fl_appbar("Objects", "%d left" % n_left, self.FL_PRIMARY)
+
+    def Goto_Objects(self):
+        if self.fl_can_batch():
+            self.checkkey = self.ObjectsPage
+            with self.fl_native():
+                return self.Goto_Objects()
+        self.checkkey = self.ObjectsPage
+        self.obj_sel, self.obj_top, self._obj_armed = 0, 0, None
+        self._obj_state_key = None
+        self.fl_clear()
+        if self.fl_list_pics():
+            self.fl_appbar("Objects", "", self.FL_PRIMARY)
+        self.fl_card(26, 212, "" if self.fl_list_pics() else "Layer")
+        self.fl_obj_map(full=True)
+        self.fl_obj_list()
+
+    def fl_obj_tick(self):
+        """1 s update: current object / exclusions / layer changed -> redraw what changed."""
+        objs, excl, cur = self.fl_objects()
+        prev = getattr(self, "_obj_state_key", None)
+        if prev is None or prev[0] != tuple(excl):
+            self.fl_obj_outlines()
+            self.fl_obj_list()
+        elif prev[1] != cur:
+            self.fl_obj_outlines(only=(prev[1], cur))   # just the two outlines that changed
+            names = [o.get("name") for o in objs]
+            self.fl_obj_list(rows={names.index(x) + 1 for x in (prev[1], cur) if x in names})
+        self._obj_state_key = (tuple(excl), cur)
+        self.fl_obj_map()
+        self.fl_obj_nozzle()
+        armed = getattr(self, "_obj_armed", None)
+        if armed and time.time() - armed[1] >= 6:
+            self._obj_armed = None
+            self.fl_obj_list()
+
+    def fl_obj_nozzle(self):
+        """Live nozzle position as two orange ticks in the map's frame (under X, beside Y):
+        a few bytes per second, never drawn over the layer picture."""
+        try:
+            st = self.printer.lookup_object("motion_report").get_status(self.reactor.monotonic())
+            pos = st.get("live_position")
+        except Exception:
+            pos = None
+        if not pos:
+            try:
+                pos = self.printer.lookup_object("toolhead").get_status(self.reactor.monotonic()).get("position")
+            except Exception:
+                pos = None
+        if not pos:
+            return
+        bw, bh = self.fl_bed()
+        x = max(0.0, min(bw, float(pos[0]))); y = max(0.0, min(bh, float(pos[1])))
+        sx, sy = self.fl_map_xy(x, y)
+        new = (sx, sy)
+        old = getattr(self, "_obj_noz", None)
+        if old == new:
+            return
+        lcd = self.lcd
+        bot = self.MAP_Y0 + self.MAP_PX                  # 3 px frame strip below the map
+        left = self.MAP_X0 - 3                           # 3 px frame strip left of the map
+        if old is not None:
+            lcd.draw_rectangle(1, self.FL_PAGE, old[0] - 3, bot, old[0] + 3, bot + 2)
+            lcd.draw_rectangle(1, self.FL_PAGE, left, old[1] - 3, left + 2, old[1] + 3)
+        lcd.draw_rectangle(1, self.FL_WARN, sx - 3, bot, sx + 3, bot + 2)
+        lcd.draw_rectangle(1, self.FL_WARN, left, sy - 3, left + 2, sy + 3)
+        self._obj_noz = new
+
+    def HMI_Objects(self):
+        enc = self.get_encoder_state()
+        if enc == self.ENCODER_DIFF_NO:
+            return
+        objs, excl, cur = self.fl_objects()
+        n = len(objs) + 1
+        old = self.obj_sel
+        if enc in (self.ENCODER_DIFF_CW, self.ENCODER_DIFF_FAST_CW) and self.obj_sel < n - 1:
+            self.obj_sel += 1
+        elif enc in (self.ENCODER_DIFF_CCW, self.ENCODER_DIFF_FAST_CCW) and self.obj_sel > 0:
+            self.obj_sel -= 1
+        if self.obj_sel != old:
+            self._obj_armed = None
+            names = [objs[k - 1].get("name") for k in (old, self.obj_sel) if k > 0]
+            self.fl_obj_outlines(only=tuple(names))
+            self.fl_obj_list(rows={old, self.obj_sel})
+            return
+        elif enc == self.ENCODER_DIFF_ENTER:
+            if self.obj_sel == 0:
+                self.Goto_PrintProcess()
+                return
+            name = objs[self.obj_sel - 1].get("name")
+            if name in excl:
+                return
+            armed = getattr(self, "_obj_armed", None)
+            if armed and armed[0] == name and time.time() - armed[1] < 6:
+                self._obj_armed = None
+                self.fl_run_gcode("EXCLUDE_OBJECT NAME=%s" % name)
+            else:
+                self._obj_armed = (name, time.time())
+            self.fl_obj_list(rows={self.obj_sel})
+
+    def rd_print_buttons(self):
         self.show_tune()
         if self.pd.printingIsPaused():
             self.show_continue()
         else:
             self.show_pause()
         self.show_stop()
+        self.show_parts()
 
-        # Copy into filebuf string before entry
-        name = self.pd.file_name
-        if name:
-            npos = _MAX(0, self.lcd.screen_width - len(name) * self.MENU_CHR_W) / 2
-            self.lcd.draw_string(
-                False,
-                self.lcd.font_6x12,
-                self.color_white,
-                self.color_background_black,
-                npos,
-                40,
-                name,
-            )
+    def show_parts(self):
+        self.rd_print_button(3, "Parts", self.select_print.now == 3)
 
+    def fl_layers_ready(self):
+        if self.checkkey == self.ObjectsPage:
+            self.fl_obj_map()
+
+
+    # macros page (Fluidd: every gcode_macro not starting with "_") -------------------------
+    MAC_Y0, MAC_H, MAC_ROWS = 30, 22, 13
+
+    def fl_run_gcode(self, cmd):
+        """Run G-code like Fluidd does: from a reactor callback, under the G-code mutex
+        (run_script), errors reported to the console instead of escaping into the reactor."""
+        def run(eventtime=None):
+            try:
+                self.gcode.run_script(cmd)
+            except Exception as e:
+                logging.warning("display: %s failed: %s", cmd, e)
+                try:
+                    self.gcode.respond_info("Display: %s failed: %s" % (cmd, e))
+                except Exception:
+                    pass
+        if hasattr(self.reactor, "register_callback"):
+            self.reactor.register_callback(run)
+        else:
+            run()
+
+    def cmd_DISPLAY_TX(self, gcmd):
+        self.lcd.TX_BUDGET = gcmd.get_int("BUDGET", self.lcd.TX_BUDGET, minval=8, maxval=180)
+        self.lcd.TX_PERIOD = gcmd.get_float("PERIOD", self.lcd.TX_PERIOD, minval=0.002, maxval=0.2)
+        self.lcd.PIC_HOLD_FULL = gcmd.get_float("HOLD", self.lcd.PIC_HOLD_FULL, minval=0.0, maxval=1.0)
+        self.lcd.PIC_HOLD_BASE = gcmd.get_float("HOLDBASE", self.lcd.PIC_HOLD_BASE, minval=0.0, maxval=1.0)
+        self.lcd.PIC_HOLD_PRE = gcmd.get_float("HOLDPRE", self.lcd.PIC_HOLD_PRE, minval=0.0, maxval=1.0)
+        gcmd.respond_info("display tx: %d bytes / %.3f s; pic hold %.0f ms + %.0f ms/full screen; last key->first bytes %.1f ms" % (
+            self.lcd.TX_BUDGET, self.lcd.TX_PERIOD, 1000 * self.lcd.PIC_HOLD_BASE, 1000 * self.lcd.PIC_HOLD_FULL,
+            1000 * (getattr(self.lcd, "lat_last", None) or 0)))
+        lcd = self.lcd
+        gcmd.respond_info("queue: %d B txq, barriers %s, bulk groups %d, next_ok in %.3f s" % (
+            len(lcd._txq), lcd._tx_barriers, len(lcd._bulk), lcd._tx_next_ok - self.reactor.monotonic()))
+        if gcmd.get_int("RESET", 0):
+            lcd.panel_stats = {"dip": [], "key": [], "fence": []}
+            lcd.acks_ok = lcd.acks_timeout = 0
+        def pct(v):
+            v = sorted(v)
+            if not v:
+                return "n=0"
+            return "n=%d median %.0f ms p90 %.0f ms max %.0f ms" % (
+                len(v), 1000 * v[len(v) // 2], 1000 * v[int(len(v) * 0.9)], 1000 * v[-1])
+        st = getattr(lcd, "panel_stats", {})
+        pt = getattr(self, "page_times", [])
+        if gcmd.get_int("RESET", 0):
+            self.page_times = []
+        elif pt:
+            agg = {}
+            for n, l, t in pt:
+                agg.setdefault(n, []).append(t)
+            gcmd.respond_info("on-panel page open (command -> last byte drawn): " + "; ".join(
+                "%s %s" % (n, pct(v)) for n, v in sorted(agg.items())))
+        gcmd.respond_info("on-panel: key -> drawn %s | dip sent -> done %s | fence %s" % (
+            pct(st.get("key", [])), pct(st.get("dip", [])), pct(st.get("fence", []))))
+        if gcmd.get_int("ACK", None) is not None:
+            lcd.ACK_PACING = bool(gcmd.get_int("ACK"))
+        gcmd.respond_info("reply pacing %s: %d dips released by replies, %d by timeout" % (
+            "on" if lcd.ACK_PACING else "off", getattr(lcd, "acks_ok", 0), getattr(lcd, "acks_timeout", 0)))
+        gcmd.respond_info("watchdog restarts: %d; last barriers: %s" % (getattr(lcd, "kicks", 0), getattr(lcd, "_ack_log", [])[-4:]))
+
+    def cmd_DISPLAY_KEY(self, gcmd):
+        key = gcmd.get("KEY").lower()
+        if key not in ("up", "down", "click", "long_click", "fast_up", "fast_down"):
+            raise gcmd.error("KEY must be up, down, click or long_click")
+        # safety: a remote press must never start anything. a blind sequence reached Misc
+        # and ran AUTO_Z_OFFSET (heat, home, probe, SAVE_CONFIG). Presses are allowed only where a
+        # press just navigates (home menu, language page); elsewhere FORCE=1 presses only a
+        # verified "Back".
+        if key in ("click", "long_click"):
+            safe = self.checkkey in (self.MainMenu, self.LanguagePage) and key == "click"
+            on_back = {self.SelectFile: lambda: self.select_file.now == 0,
+                       self.MacrosPage: lambda: self.mac_sel == 0,
+                       self.MorePage: lambda: self.mp_sel == 0 or self.mp_page == "console",
+                       self.ObjectsPage: lambda: self.obj_sel == 0,
+                       self.print_preview: lambda: self.select_cancel.now == 1}.get(self.checkkey)
+            forced_back = bool(gcmd.get_int("FORCE", 0)) and key == "click" and on_back is not None and on_back()
+            if not (safe or forced_back):
+                raise gcmd.error("DISPLAY_KEY: press refused here (page %s): remote presses only on the "
+                                 "home menu / language page, or FORCE=1 on a verified Back" % self.checkkey)
+        for _ in range(gcmd.get_int("COUNT", 1, minval=1, maxval=50)):
+            self.key_event(key, self.reactor.monotonic())
+
+    def cmd_DISPLAY_REDRAW(self, gcmd):
+        self.lcd.invalidate()
+        self.Goto_MainMenu()
+
+    def cmd_DISPLAY_PROBE(self, gcmd):
+        """Hardware probe: font sizes 1-8 (left) and palette persistence (right):
+        top-right box = palette set to red then filled; a text draw follows; bottom-right box
+        is filled WITHOUT re-sending the palette. Red bottom box => palette persists."""
+        lcd = self.lcd
+        self.checkkey = self.IconFinder          # park input; nothing redraws over the probe
+        lcd.cancel_bulk()
+        lcd.draw_rectangle(1, 0x0000, 0, 0, lcd.screen_width - 1, lcd.screen_height - 1)
+        if gcmd.get("MODE", "").lower() == "ypos":
+            # vertical ruler at x 0-12 (every 10 px, red every 50); blue boxes y 100-119 and
+            # 200-219 with text drawn at the same y in fonts 0/1/2/3 (white on red)
+            lcd.draw_rectangle(1, 0x0000, 0, 0, 239, 319)
+            for yy in range(0, 320, 10):
+                lcd.draw_rectangle(1, 0xF800 if yy % 50 == 0 else 0x07E0, 0, yy, 12 if yy % 50 == 0 else 6, yy)
+            for y0 in (100, 200):
+                lcd.draw_rectangle(1, 0x001F, 20, y0, 60, y0 + 19)
+                for k, f in enumerate((0, 1, 2, 3)):
+                    lcd.draw_string(True, f, 0xFFFF, 0xF800, 70 + k * 40, y0, "A")
+            gcmd.respond_info("DISPLAY_PROBE ypos drawn")
+            return
+        if gcmd.get("MODE", "").lower() == "cell":
+            # one font: 4 x "M" on blue at (10,10); under it red bars 4*w long for w = 6..32;
+            # right of it green bars h tall for h = 8..64. The matching bar gives the cell size.
+            size = gcmd.get_int("SIZE")
+            lcd.draw_rectangle(1, 0x0000, 0, 0, 239, 319)
+            if gcmd.get_int("SOLID", 0):
+                lcd.draw_string(True, size, 0x001F, 0x001F, 10, 10, "MMMM")
+                lcd.draw_rectangle(1, 0x001F, 10, 150, 49, 169)      # 40 x 20
+                lcd.draw_rectangle(1, 0x001F, 10, 200, 129, 259)     # 120 x 60
+                gcmd.respond_info("DISPLAY_PROBE cell solid %d" % size)
+                return
+            lcd.draw_string(True, size, 0xFFFF, 0x001F, 10, 10, "MMMM")
+            ws = (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32)
+            for k, w in enumerate(ws):
+                y = 90 + k * 13
+                lcd.draw_rectangle(1, 0xF800, 10, y, 10 + 4 * w - 1, y + 5)
+            hs = (8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 44, 48, 56, 64)
+            for k, h in enumerate(hs):
+                x = 150 + k * 5
+                lcd.draw_rectangle(1, 0x07E0, x, 10, x + 2, 10 + h - 1)
+            gcmd.respond_info("DISPLAY_PROBE cell %d drawn" % size)
+            return
+        if gcmd.get("MODE", "").lower() == "width3":
+            for x in range(0, lcd.screen_width, 20):
+                lcd.draw_rectangle(1, 0xF800 if x % 100 == 0 else 0x07E0, x, 0, x, 8)
+            y = 12
+            for size in (1, 2, 3):
+                h = (8, 12, 16, 24)[size]
+                for txt in ("iiiiiiiiiiiiiiiiiiiiiiiii", "MMMMMMMMMMMMMMMMMMMMMMMMM", "aaaaaaaaaaaaaaaaaaaaaaaaa", "          |         |"):
+                    lcd.draw_string(True, size, 0xFFFF, 0x001F, 0, y, txt)
+                    for mx in (60, 120, 180):
+                        lcd.draw_rectangle(1, 0xF800, mx, y, mx + 1, y + h - 1)
+                    y += h + 3
+                y += 4
+            gcmd.respond_info("DISPLAY_PROBE width3 drawn")
+            self.reactor.register_callback(lambda et: self.Goto_MainMenu(), self.reactor.monotonic() + 40.0)
+            return
+        if gcmd.get("MODE", "").lower() == "width2":
+            for x in range(0, lcd.screen_width, 20):
+                lcd.draw_rectangle(1, 0xF800 if x % 100 == 0 else 0x07E0, x, 0, x, 8)
+            y = 14
+            for size in (6, 7, 8):
+                h = {6: 48, 7: 56, 8: 64}[size]
+                lcd.draw_string(True, size, 0xFFFF, 0x001F, 0, y, "0123456789012")
+                for mx in (60, 120, 180):
+                    lcd.draw_rectangle(1, 0xF800, mx, y - 3, mx + 1, y + h + 2)
+                y += h + 14
+            gcmd.respond_info("DISPLAY_PROBE width2 drawn")
+            self.reactor.register_callback(lambda et: self.Goto_MainMenu(), self.reactor.monotonic() + 30.0)
+            return
+        if gcmd.get("MODE", "").lower() == "width":
+            # ruler: ticks every 20 px across the top and bottom; then "0123456789" in sizes 0-5
+            for x in range(0, lcd.screen_width, 20):
+                lcd.draw_rectangle(1, 0xF800 if x % 100 == 0 else 0x07E0, x, 0, x, 8)
+                lcd.draw_rectangle(1, 0xF800 if x % 100 == 0 else 0x07E0, x, 311, x, 319)
+            y = 14
+            for size in range(0, 6):
+                h = (8, 12, 16, 24, 32, 40)[size]
+                lcd.draw_string(True, size, 0xFFFF, 0x001F, 0, y, "01234567890123456789012345")
+                for mx in (60, 120, 180):           # markers drawn over the text: count digits left of them
+                    lcd.draw_rectangle(1, 0xF800, mx, y - 3, mx + 1, y + h + 2)
+                y += h + 12
+            gcmd.respond_info("DISPLAY_PROBE width pattern drawn; home returns in 30 s")
+            self.reactor.register_callback(lambda et: self.Goto_MainMenu(), self.reactor.monotonic() + 30.0)
+            return
+        y = 2
+        for size in range(1, 9):
+            cw, ch = lcd.FONT_CELL[size]
+            lcd.draw_string(True, size, 0xFFFF, 0x0000, 4, y, "%dA" % size)
+            y += ch + 2
+        lcd.set_palette(lcd.color_white, 0xF800)          # red
+        lcd.byte(lcd.cmd_fill_rectangle); lcd.word(160); lcd.word(10); lcd.word(232); lcd.word(60); lcd.send()
+        lcd.draw_string(True, 2, 0x07E0, 0x001F, 160, 70, "txt")    # green on blue text in between
+        lcd.byte(lcd.cmd_fill_rectangle); lcd.word(160); lcd.word(100); lcd.word(232); lcd.word(150); lcd.send()
+        gcmd.respond_info("DISPLAY_PROBE drawn; home screen returns in 30 s")
+        self.reactor.register_callback(lambda et: self.Goto_MainMenu(), self.reactor.monotonic() + 30.0)
+
+    def fl_macro_names(self):
+        try:
+            objs = self.printer.lookup_objects("gcode_macro")
+        except Exception:
+            objs = []
+        names = []
+        for full, _ in objs:
+            parts = full.split(None, 1)
+            if len(parts) == 2 and not parts[1].startswith("_"):
+                names.append(parts[1].upper())
+        return sorted(set(names))
+
+    def Goto_Macros(self):
+        self.checkkey = self.MacrosPage
+        self.mac_sel, self.mac_top, self._mac_armed, self._mac_sent = 0, 0, None, None
+        self._mac_names = self.fl_macro_names()
+        with self.fl_native():                  # page fill, title, chip and rows: one dip
+            self.fl_clear()
+            if self.fl_list_pics():
+                self.fl_appbar("Macros", "%d" % len(self._mac_names), self.FL_DIM)
+            self.fl_macro_rows(full=True)
+
+    def fl_macro_rows(self, full=False):
+        if self.fl_list_pics() and self.fl_can_batch():
+            with self.fl_native():
+                return self.fl_macro_rows(full)
+        lcd = self.lcd
+        items = ["Back"] + self._mac_names
+        self.mac_sel = max(0, min(self.mac_sel, len(items) - 1))
+        top0 = self.mac_top
+        if self.mac_sel < self.mac_top:
+            self.mac_top = self.mac_sel
+        if self.mac_sel >= self.mac_top + self.MAC_ROWS:
+            self.mac_top = self.mac_sel - self.MAC_ROWS + 1
+        scrolled = full or top0 != self.mac_top
+        # (the panel's own scroll command left a 1-2 px sliver of the old selection bar on the
+        # real TJC3224,, so scrolling repaints rows directly: padded text for plain rows,
+        # bar + text only for the old and new selection)
+        prev = getattr(self, "_mac_prev", -1)
+        bar_row = prev - top0 if prev >= 0 else -1
+        armed, sent = self._mac_armed, self._mac_sent
+        bars, plain = [], []
+        for r in range(self.MAC_ROWS):
+            i = self.mac_top + r
+            if not scrolled and i not in (self.mac_sel, prev):
+                continue
+            y = self.MAC_Y0 + r * self.MAC_H
+            sel = i == self.mac_sel
+            label = items[i][:27] if i < len(items) else ""
+            # full repaint: the new selection, the old selection, and the SCREEN row where the
+            # old bar physically is (after a scroll that row holds a different item)
+            # the stored Back picture paints the full row height (Arabic descenders reach the
+            # row's last lines): the screen row that held it gets a full repaint after a scroll
+            back_row = scrolled and top0 == 0 and r == 0 and self.fl_list_pics()
+            if full or sel or i == prev or r == bar_row or back_row:
+                fill = self.FL_PRIMARY if sel else self.FL_PAGE
+                bars.append((fill, y, label, sel, i == 0))
+            else:
+                plain.append((y, label, i == 0))
+        # all bar rectangles first (old + new bar swap inside one 10 ms link window: never two
+        # bars or none on screen), then the labels; the rectangle already cleared those rows
+        for fill, y, label, sel, back in bars:
+            if not (back and self.fl_list_pics()):
+                lcd.draw_rectangle(1, fill, 4, y, 235, y + self.MAC_H - 3)
+        for fill, y, label, sel, back in bars:
+            if label:
+                self.fl_row_label(y, label, sel, fill, back=back)
+        for y, label, back in plain:
+            if back and self.fl_list_pics():
+                self.fl_row_label(y, label, False, self.FL_PAGE, back=True)
+            elif self.rtl:
+                lcd.draw_string(True, lcd.font_r8x16, self.FL_TEXT, self.FL_PAGE, 12, y + 2, "%27s" % label)
+            else:
+                lcd.draw_string(True, lcd.font_r8x16, self.FL_TEXT, self.FL_PAGE, 12, y + 2, "%-27s" % label)
+        self._mac_prev = self.mac_sel
+        if armed and time.time() - armed[1] < 6:
+            self.fl_appbar("Macros", "confirm?", self.FL_WARN)
+        elif sent and time.time() - sent[1] < 3:
+            self.fl_appbar("Macros", "sent", self.FL_OK)
+        else:
+            self.fl_appbar("Macros", "%d" % len(self._mac_names), self.FL_DIM)
+
+    def fl_macro_tick(self):
+        now = time.time()
+        if (self._mac_armed and now - self._mac_armed[1] >= 6) or (self._mac_sent and now - self._mac_sent[1] >= 3):
+            if self._mac_armed and now - self._mac_armed[1] >= 6:
+                self._mac_armed = None
+            if self._mac_sent and now - self._mac_sent[1] >= 3:
+                self._mac_sent = None
+            self.fl_macro_rows()
+
+    def HMI_Macros(self):
+        enc = self.get_encoder_state()
+        if enc == self.ENCODER_DIFF_NO:
+            return
+        n = len(self._mac_names) + 1
+        if enc in (self.ENCODER_DIFF_CW, self.ENCODER_DIFF_FAST_CW):
+            step = 3 if enc == self.ENCODER_DIFF_FAST_CW else 1
+            if self.mac_sel < n - 1:
+                self.mac_sel = min(n - 1, self.mac_sel + step); self._mac_armed = None
+                self.fl_coalesce("mac", self.fl_macro_rows)
+        elif enc in (self.ENCODER_DIFF_CCW, self.ENCODER_DIFF_FAST_CCW):
+            step = 3 if enc == self.ENCODER_DIFF_FAST_CCW else 1
+            if self.mac_sel > 0:
+                self.mac_sel = max(0, self.mac_sel - step); self._mac_armed = None
+                self.fl_coalesce("mac", self.fl_macro_rows)
+        elif enc == self.ENCODER_DIFF_ENTER:
+            if self.mac_sel == 0:
+                if getattr(self, "_mac_from_hub", False):
+                    self._mac_from_hub = False
+                    self.Goto_More("hub", sel=1)
+                else:
+                    self.Goto_MainMenu()
+                return
+            name = self._mac_names[self.mac_sel - 1]
+            armed = self._mac_armed
+            if armed and armed[0] == name and time.time() - armed[1] < 6:
+                self._mac_armed, self._mac_sent = None, (name, time.time())
+                self.fl_run_gcode(name)
+            else:
+                self._mac_armed = (name, time.time())
+            self.fl_macro_rows()
+
+    # print screen ------------------------------------------------------------------------
+    def Draw_Printing_Screen(self):
+        lcd = self.lcd
+        self.fl_card(26, 278, self.pd.file_name.split("/")[-1][:26] if self.pd.file_name else "Print")
+        for i, lab in enumerate(("Z", "Speed", "Flow", "Fan")):
+            self.fl_text(8 + i * 58, 232, lab, color=self.FL_DIM, font=lcd.font_r8x12)
+
+    def rd_print_status(self, full=False):
+        lcd = self.lcd
+        self.fl_heater_rows(176, 26, full, big=False)
+        gm = {}
+        try:
+            gm = self.printer.lookup_object("gcode_move").get_status(self.reactor.monotonic())
+        except Exception:
+            pass
+        z = (gm.get("gcode_position") or [0, 0, 0])[2] if gm else 0
+        vals = ("%.2f" % z, "%d%%" % round(self.pd.feedrate_percentage),
+                "%d%%" % round(self.pd.extrusion_multiplier), "%d%%" % round(self.pd.fan_speed))
+        for i, v in enumerate(vals):
+            self.fl_text(8 + i * 58, 246, v, width=7)
+        layer, total = self.fl_cur_layer()
+        if self.fl_print_pics() and self.checkkey == self.PrintProcess:
+            self.fl_text(160, 140, ("%d/%s" % (layer + 1, total)) if layer is not None and total else "",
+                         color=self.FL_DIM, font=lcd.font_r8x12, width=9)
+        else:
+            self.fl_text(112, 140, ("Layer %d/%s" % (layer + 1, total)) if layer is not None and total else "",
+                         color=self.FL_DIM, font=lcd.font_r8x12, width=15)
+
+    def rd_print_button(self, i, label, selected):
+        lcd = self.lcd
+        pics = self.fl_print_pics()
+        if pics and self.checkkey == self.PrintProcess:
+            x0 = 4 + i * 58
+            if self.rtl:
+                x0 = 240 - x0 - 55
+            if label == "Resume":
+                idx = self.fl_pic_id("resume_%s_%s" % (self.ui_lang, "sel" if selected else "normal"))
+                if idx is not None:
+                    lcd.draw_pictures([(idx, x0, 286, 55, 30, None)])
+                    return
+            src = pics[1] if selected else pics[0]
+            lcd.draw_pictures([(src, x0, 286, 55, 30, (x0, 286))])
+            return
+        x0 = 4 + i * 58
+        fill = self.FL_PRIMARY if selected else self.FL_BTN
+        lcd.draw_rectangle(1, fill, x0, 286, x0 + 54, 315)
+        lcd.draw_string(True, lcd.font_r8x16, 0xFFFF if selected else self.FL_TEXT, fill,
+                        x0 + (55 - 8 * len(label)) // 2, 293, label)
+
+    def rd_print_done(self):
+        lcd = self.lcd
+        lcd.draw_rectangle(1, self.FL_PAGE, 0, 282, lcd.screen_width - 1, lcd.screen_height - 1)
+        lcd.draw_rectangle(1, self.FL_OK, 4, 286, 235, 315)
+        lcd.draw_string(True, lcd.font_r8x16, 0xFFFF, self.FL_OK, 28, 293, "Done - press for home")
+
+    # file preview -------------------------------------------------------------------------
+    def fl_preview_body(self, full=False):
+        lcd = self.lcd
+        fname = self.pd.selectedFile or ""
+        info = self.rd_job.get(fname) or self.rd_job.cache.get(fname) or {}
+        md = info.get("meta") or {}
+        pics = bool(self.fl_preview_pics()) and self.checkkey == self.print_preview
+        self.fl_thumb(136 if self.rtl else 8, 50, 2, fname, 96)
+        est = md.get("estimated_time")
+        fil_m = md.get("filament_total")
+        fil_g = md.get("filament_weight_total")
+        rows = (("Time", self.rd_hm(est) if est else "..."),
+                ("Fil.", (("%.1fm" % (fil_m / 1000.0)) + (" %dg" % round(fil_g) if fil_g else "")) if fil_m else "..."),
+                ("Layer", ("%.2f mm" % md["layer_height"]) if md.get("layer_height") else "..."),
+                ("Height", ("%.1f mm" % md["object_height"]) if md.get("object_height") else "..."),
+                ("Slicer", (md.get("slicer") or "...").replace("Slicer", "").replace("slicer", "").strip()[:8] or "..."))
+        for i, (lab, val) in enumerate(rows):
+            y = 54 + i * 19
+            if full and not pics:
+                self.fl_text(112, y, lab, color=self.FL_DIM, font=lcd.font_r8x12)
+            if len(val) > 8 and lab == "Fil." and fil_g:
+                val = "%d g" % round(fil_g)                  # long jobs: weight only
+            val = val[:8]
+            self.fl_text(168, y, "%8s" % val, font=lcd.font_r8x12)
+        base = fname.split("/")[-1]
+        self.fl_text(8, 154, base[:28], color=self.FL_DIM, font=lcd.font_r8x12, width=28)
+        self.fl_text(8, 168, base[28:56], color=self.FL_DIM, font=lcd.font_r8x12, width=28)
+        self.fl_heater_rows(200, 30, full)
+
+    def Goto_MainMenu(self):
+        self.checkkey = self.MainMenu
+        lcd = self.lcd
+        lcd.cancel_bulk()
+        if self.fl_pics and not getattr(self, "_fl_lang_chosen", False):
+            saved = self.fl_saved_language()
+            if saved not in ("en", "ar"):           # never chosen, or reset with LANG=ask
+                return self.Goto_Language()
+            self.fl_set_language(saved, save=False)
+            self._fl_lang_chosen = True
+        n, s = self.fl_pic_id("home_%s_normal" % self.ui_lang), self.fl_pic_id("home_%s_sel" % self.ui_lang)
+        if n is not None and s is not None:
+            y = self.FL_MENU_Y0 + self.select_page.now * self.FL_MENU_H
+            if not (self.pd.job_Info or {}).get("filename") and self.rd_job.last_job_stale():
+                self.rd_job.request_last_job()
+            # the whole page, values included, in ONE native dip: binary text is drawn slowly
+            # by the stock program (home took ~390 ms on the panel, native pages ~85 ms)
+            with self.fl_native():
+                self.lcd.draw_pictures([(n, 0, 0, 240, 320, None), (s, 0, y, 240, self.FL_MENU_H - 2, (0, y))])
+                self._fl_page_fresh = True
+                self.fl_home_words()
+                self.Draw_Main_Status(full=True)
+                self._fl_page_fresh = False
+            return
+        # no full-screen clear (that flashes): every region is painted straight to its final
+        # background, top to bottom, then the content (harness/transient.py measures this)
+        W = lcd.screen_width - 1
+        lcd.draw_rectangle(1, self.FL_PAGE, 0, 0, W, 25)                 # app bar
+        self.fl_card(26, 108, "Thermals")
+        lcd.draw_rectangle(1, self.FL_PAGE, 0, 109, W, 111)
+        # job card background now too (its content comes last): every background is down
+        # within ~20 ms, so no row of the previous page survives (240 fps recording)
+        lcd.draw_rectangle(1, self.FL_HEAD, 0, 112, W, 131)
+        lcd.draw_rectangle(1, self.FL_CARD, 0, 132, W, 196)
+        sel = self.select_page.now
+        ys = self.FL_MENU_Y0 + sel * self.FL_MENU_H
+        ye = ys + self.FL_MENU_H - 3
+        lcd.draw_rectangle(1, self.FL_PAGE, 0, 197, W, ys - 1)           # menu area around the bar
+        lcd.draw_rectangle(1, self.FL_PAGE, 0, ye + 1, W, lcd.screen_height - 1)
+        lcd.draw_rectangle(1, self.FL_PAGE, 0, ys, 3, ye)
+        lcd.draw_rectangle(1, self.FL_PAGE, 236, ys, W, ye)
+        lcd.draw_rectangle(1, self.FL_PRIMARY, 4, ys, 235, ye)
+        for i in range(len(self.FL_ITEMS)):
+            y = self.FL_MENU_Y0 + i * self.FL_MENU_H
+            on = i == sel
+            lcd.draw_string(True, lcd.font_r8x16, 0xFFFF if on else self.FL_TEXT,
+                            self.FL_PRIMARY if on else self.FL_PAGE, 16, y + 3, self.FL_ITEMS[i])
+        if not (self.pd.job_Info or {}).get("filename") and self.rd_job.last_job_stale():
+            self.rd_job.request_last_job()
+        self.Draw_Main_Status(full=True)
+
+    # first-start language choice (custom tft) ---------------------------------------------------
+    LanguagePage = 42
+
+    def Goto_Language(self):
+        self.checkkey = self.LanguagePage
+        self._lang_row = 1 if self.ui_lang == "ar" else 0
+        self.fl_lang_draw()
+
+    def fl_lang_draw(self):
+        idx = self.fl_pic_id("lang_%d" % self._lang_row)
+        if idx is not None:
+            self.lcd.draw_pictures([(idx, 0, 0, 240, 320, None)])
+
+    def HMI_Language(self):
+        st = self.get_encoder_state()
+        if st == self.ENCODER_DIFF_NO:
+            return
+        if st in (self.ENCODER_DIFF_CW, self.ENCODER_DIFF_FAST_CW, self.ENCODER_DIFF_CCW, self.ENCODER_DIFF_FAST_CCW):
+            new = 1 if st in (self.ENCODER_DIFF_CW, self.ENCODER_DIFF_FAST_CW) else 0
+            if new != self._lang_row:
+                self._lang_row = new
+                self.fl_lang_draw()
+        elif st == self.ENCODER_DIFF_ENTER:
+            self.fl_set_language("ar" if self._lang_row else "en")
+            self._fl_lang_chosen = True
+            self.Goto_MainMenu()
+
+    def cmd_DISPLAY_FLASH(self, gcmd):
+        """Upload a tjc.tft to the screen over the serial bridge (TJC whmi-wri protocol): no SD card.
+        The printer must be idle. If the screen does not answer the start command, nothing is
+        written and the normal UI is restored. Recovery for a failed transfer: SD card (TJC_SET)."""
+        path = os.path.expanduser(gcmd.get("FILE"))
+        if not os.path.isfile(path):
+            raise gcmd.error("DISPLAY_FLASH: no such file %s" % path)
+        st = self.pd.status
+        if st in ("printing", "paused"):
+            raise gcmd.error("DISPLAY_FLASH refused: printer is %s" % st)
+        data = open(path, "rb").read()
+        if len(data) < 1024 or data[0x15] != 100:
+            raise gcmd.error("DISPLAY_FLASH: %s is not a TJC T1 tft" % path)
+        dry = gcmd.get_int("PROBE_ONLY", 0)
+        lcd, reactor = self.lcd, self.reactor
+        self._flashing = True
+        old_budget = lcd.TX_BUDGET
+        try:
+            lcd.cancel_bulk(); lcd._txq = bytearray(); lcd._tx_barriers = []
+            self._raw_rx = bytearray()
+
+            def wait_ack(timeout):
+                end = reactor.monotonic() + timeout
+                while reactor.monotonic() < end:
+                    if not lcd._txq and 0x05 in self._raw_rx:
+                        del self._raw_rx[:self._raw_rx.index(0x05) + 1]
+                        return True
+                    reactor.pause(reactor.monotonic() + 0.01)
+                return False
+
+            def send(b):
+                lcd._txq += b
+                reactor.update_timer(lcd._tx_timer, max(reactor.monotonic(), lcd._tx_next_ok))
+
+            lcd.TX_BUDGET = min(80, max(lcd.TX_BUDGET, 48))
+            if dry:
+                # probe only: the start command would commit the screen to a download, so send the
+                # parse-exit and a harmless query instead and report what the screen says
+                send(lcd.NATIVE_EXIT + b"get dim\xff\xff\xff")
+                reactor.pause(reactor.monotonic() + 1.0)
+                gcmd.respond_info("DISPLAY_FLASH probe: native reply %s" % bytes(self._raw_rx).hex(" "))
+                return
+            send(lcd.NATIVE_EXIT + b"whmi-wri %d,115200,0\xff\xff\xff" % len(data))
+            if not wait_ack(3.0):
+                gcmd.respond_info("DISPLAY_FLASH: screen did not accept the upload (no 0x05); nothing written")
+                return
+            gcmd.respond_info("DISPLAY_FLASH: screen accepted, sending %d bytes" % len(data))
+            t0 = reactor.monotonic(); last = -1
+            for off in range(0, len(data), 4096):
+                send(data[off:off + 4096])
+                if not wait_ack(10.0):
+                    raise gcmd.error("DISPLAY_FLASH: no ack at byte %d of %d - flash the screen from "
+                                     "an SD card (TJC_SET) or run DISPLAY_FLASH again" % (off, len(data)))
+                pct = (off + 4096) * 100 // len(data)
+                if pct // 5 != last:
+                    last = pct // 5
+                    gcmd.respond_info("DISPLAY_FLASH %d%% (%.0f s)" % (min(pct, 100), reactor.monotonic() - t0))
+            gcmd.respond_info("DISPLAY_FLASH done in %.0f s; screen restarts with the new file" % (reactor.monotonic() - t0))
+        finally:
+            lcd.TX_BUDGET = old_budget
+            self._raw_rx = None
+            self._flashing = False
+            lcd.invalidate()
+            # whatever happened, bring the stock parser back and redraw
+            send_back = b"page 0\xff\xff\xff"
+            if not dry:
+                reactor.pause(reactor.monotonic() + 6.0)
+            lcd._txq += send_back
+            reactor.update_timer(lcd._tx_timer, reactor.monotonic())
+            reactor.pause(reactor.monotonic() + 4.0)
+            lcd._txq += b"recmod=1\xff\xff\xff"
+            reactor.update_timer(lcd._tx_timer, reactor.monotonic())
+            reactor.pause(reactor.monotonic() + 0.5)
+            self.lcd.handshake() if hasattr(self.lcd, "handshake") else None
+            self.Goto_MainMenu()
+
+    def fl_wake(self):
+        """A remote page change counts as activity: undim like a knob turn would."""
+        self.time_since_movement = 0
+        if getattr(self, "is_dimmed", False):
+            self.lcd.set_backlight_brightness(40)
+            self.is_dimmed = False
+
+    def cmd_DISPLAY_SHOW(self, gcmd):
+        page = gcmd.get("PAGE", "home").lower()
+        self.fl_wake()
+        if gcmd.get_int("TIME", 0) and hasattr(self.lcd, "_txq"):
+            # on-panel page time: command -> the panel confirms the LAST byte of the page drawn
+            # (an empty dip queued after the page; its marker returns only when all is done)
+            t0 = self.reactor.monotonic()
+            self._cmd_show(gcmd, page)
+            self.lcd.draw_pictures([])
+            mid = self.lcd._mark_id
+            name = page + ("/" + gcmd.get("SUB", "hub").lower() if page == "more" else "")
+            def done(now, name=name, t0=t0):
+                self.page_times = getattr(self, "page_times", []) + [(name, self.ui_lang, now - t0)]
+            self.lcd.__dict__.setdefault("_mark_cb", {})[mid] = done
+            return
+        self._cmd_show(gcmd, page)
+
+    def _cmd_show(self, gcmd, page):
+        if getattr(self, "_flashing", False):
+            raise gcmd.error("DISPLAY_SHOW: screen is being flashed")
+        if page == "preview":
+            if (self.pd.job_Info or {}).get("state") in ("printing", "paused"):
+                raise gcmd.error("DISPLAY_SHOW: no preview while a job is active")
+            self.pd.selectedFile = gcmd.get("FILE")
+            self.checkkey = self.print_preview
+            self.select_confirm.now, self.select_cancel.now = 0, 1     # Back selected: a press only returns
+            self.lcd.invalidate()
+            self.Draw_Print_Preview()
+        elif page == "print":
+            if (self.pd.job_Info or {}).get("state") in ("printing", "paused"):
+                raise gcmd.error("DISPLAY_SHOW: a job is active; the print page is already live")
+            self.lcd.invalidate()
+            self.Goto_PrintProcess()          # look only: the next status tick returns home
+        elif page == "macros":
+            self.Goto_Macros()
+        elif page == "more":
+            sub = gcmd.get("SUB", "hub").lower()
+            if sub not in ("hub", "fans", "tuning", "mesh", "timelapse", "history", "console", "system"):
+                raise gcmd.error("DISPLAY_SHOW PAGE=more SUB=hub|fans|tuning|mesh|timelapse|history|console|system")
+            self.Goto_More(sub)
+        elif page == "objects":
+            self.Goto_Objects()
+        elif page == "home":
+            self.lcd.invalidate()
+            self.Goto_MainMenu()
+        else:
+            raise gcmd.error("DISPLAY_SHOW PAGE=home|preview|macros|objects")
+
+    def cmd_DISPLAY_LANGUAGE(self, gcmd):
+        self.fl_wake()
+        lang = gcmd.get("LANG", "").lower()
+        if lang not in ("en", "ar", "ask"):
+            raise gcmd.error("DISPLAY_LANGUAGE LANG=en|ar|ask (ask = forget the choice, show the language page)")
+        if not self.fl_pics:
+            raise gcmd.error("DISPLAY_LANGUAGE needs custom_tft: True (the Arabic pages live in the custom tjc.tft)")
+        if lang == "ask":
+            self.fl_run_gcode("SAVE_VARIABLE VARIABLE=display_language VALUE='\"\"'")
+            self.fl_set_language("en", save=False)
+            self._fl_lang_chosen = False
+            self.lcd.invalidate()
+            self.Goto_Language()
+            return
+        self.fl_set_language(lang)
+        self._fl_lang_chosen = True
+        self.lcd.invalidate()
+        if self.checkkey == self.PrintProcess:       # stay on the live print page
+            self.Goto_PrintProcess()
+        else:
+            self.Goto_MainMenu()
+
+    def fl_print_pics(self):
+        n, s = self.fl_pic_id("print_%s_normal" % self.ui_lang), self.fl_pic_id("print_%s_sel" % self.ui_lang)
+        return (n, s) if n is not None and s is not None else None
+
+    def Goto_PrintProcess(self):
+        if self.fl_print_pics() and self.fl_can_batch():
+            self.checkkey = self.PrintProcess
+            with self.fl_native():                # whole page in one native dip
+                return self.Goto_PrintProcess()
+        self.checkkey = self.PrintProcess
+        self._rd_pbar = None
+        self._fl_title = None
+        pics = self.fl_print_pics()
+
+        def buttons():
+            self.show_tune()
+            if self.pd.printingIsPaused():
+                self.show_continue()
+            else:
+                self.show_pause()
+            self.show_stop()
+            self.show_parts()
+        if pics:
+            # every picture first (page, title word, the four buttons merge into ONE dip), then
+            # text: text between pictures forced a second dip and its ~0.15 s wait
+            self.lcd.cancel_bulk()
+            self.lcd.draw_pictures([(pics[0], 0, 0, 240, 320, None)])
+            key = "title_paused" if self.pd.printingIsPaused() else "title_printing"
+            if self.fl_word(key, 0, 2, 150, 22):
+                self._fl_title = (key, self.ui_lang)
+            buttons()
+            name = self.pd.file_name.split("/")[-1][:26] if self.pd.file_name else ""
+            self.fl_text(8, 28, name, bg=self.FL_HEAD, width=26)
+        else:
+            self.fl_bg_card_page([(4 + i * 58, 58 + i * 58) for i in range(4)])
+            self.Draw_Printing_Screen()
+        self.fl_thumb(136 if self.rtl else 8, 50, 2, self.pd.file_name, 96)
+        if not pics:
+            buttons()
         self.Draw_Print_ProgressBar()
         self.Draw_Print_ProgressElapsed()
         self.Draw_Print_ProgressRemain()
-        self.Draw_Status_Area()
+        self.rd_print_status(full=True)
 
     def Goto_ManualProbe_Menu(self):
         self.checkkey = self.ManualProbeProcess
@@ -3897,10 +5541,18 @@ class E3v3seDisplay:
         )
 
     def Clear_Main_Window(self):
+        if hasattr(self.lcd, "cancel_bulk"):
+            self.lcd.cancel_bulk()
         self.Clear_Title_Bar()
         self.Clear_Menu_Area()
+        if not getattr(self.lcd, "status_valid", True):
+            # coming from a full-screen page: its bottom rows would show under the new page
+            # until the status bar is redrawn at the end (~125 ms, 240 fps recording)
+            self.Clear_Status_Area()
 
     def Clear_Screen(self):
+        if hasattr(self.lcd, "cancel_bulk"):
+            self.lcd.cancel_bulk()
         self.Clear_Title_Bar()
         self.Clear_Menu_Area()
         self.Clear_Status_Area()
@@ -4031,6 +5683,8 @@ class E3v3seDisplay:
                 return
 
             self.time_since_movement = 0
+            if hasattr(self.lcd, "cancel_bulk"):
+                self.lcd.cancel_bulk()          # a queued thumbnail/layer must not paint over it
             if self.checkkey != self.MessagePopup:
                 self.popup_caller = self.checkkey
             self.checkkey = self.MessagePopup
@@ -4117,6 +5771,13 @@ class E3v3seDisplay:
             self.lcd.screen_width - 1,
             self.STATUS_Y,
         )
+        # the panel does not fill the vacated band: blank it in the same burst so the old row
+        # never shows twice while the new item is drawn (seen frame by frame)
+        if dir == self.scroll_down:
+            y0, y1 = self.HEADER_HEIGHT, self.HEADER_HEIGHT + self.MLINE - 1
+        else:
+            y0, y1 = self.STATUS_Y - self.MLINE + 1, self.STATUS_Y
+        self.lcd.draw_rectangle(1, self.color_background_black, 12, y0, self.lcd.screen_width - 1, y1)
         if dir == self.scroll_down:
             self.Move_Highlight(-1, 0)
         elif dir == self.scroll_up:
@@ -4165,142 +5826,31 @@ class E3v3seDisplay:
     # --------------------------------------------------------------#
 
     def icon_Print(self):
-        if self.select_page.now == 0:
-            self.lcd.draw_icon(True, self.ICON, self.icon_print_selected, 12, 51)
-            self.lcd.draw_icon(
-                True, self.selected_language, self.icon_TEXT_Print_selected, 13, 120
-            )
-            self.lcd.draw_rectangle(0, self.color_white, 12, 51, 112, 165)
-            # self.lcd.move_screen_area(1, 1, 451, 31, 463, 57, 201)
-        else:
-            self.lcd.draw_icon(True, self.ICON, self.icon_print, 12, 51)
-            self.lcd.draw_icon(
-                True, self.selected_language, self.icon_TEXT_Print, 13, 120
-            )
-            # self.lcd.move_screen_area(1, 1, 423, 31, 435, 57, 201)
+        self.rd_menu_row(0, self.select_page.now == 0)
 
     def icon_Prepare(self):
-        if self.select_page.now == 1:
-            self.lcd.draw_icon(True, self.ICON, self.icon_prepare_selected, 126, 51)
-            self.lcd.draw_icon(
-                True, self.selected_language, self.icon_TEXT_Prepare_selected, 127, 120
-            )
-            self.lcd.draw_rectangle(0, self.color_white, 126, 51, 226, 165)
-            # self.lcd.move_screen_area(1, 33, 451, 82, 466, 175, 201)
-        else:
-            self.lcd.draw_icon(True, self.ICON, self.icon_prepare, 126, 51)
-            self.lcd.draw_icon(
-                True, self.selected_language, self.icon_TEXT_Prepare, 127, 120
-            )
-            # self.lcd.move_screen_area(1, 33, 423, 82, 438, 175, 201)
+        self.rd_menu_row(1, self.select_page.now == 1)
 
     def icon_Control(self):
-        if self.select_page.now == 2:
-            self.lcd.draw_icon(True, self.ICON, self.icon_control_selected, 12, 178)
-            self.lcd.draw_icon(
-                True, self.selected_language, self.icon_TEXT_Control_selected, 13, 247
-            )
-            self.lcd.draw_rectangle(0, self.color_white, 12, 178, 112, 292)
-            # self.lcd.move_screen_area(1, 85, 451, 132, 463, 48, 318)
-        else:
-            self.lcd.draw_icon(True, self.ICON, self.icon_control, 12, 178)
-            self.lcd.draw_icon(
-                True, self.selected_language, self.icon_TEXT_Control, 13, 247
-            )
-            # self.lcd.move_screen_area(1, 85, 423, 132, 434, 48, 318)
+        self.rd_menu_row(2, self.select_page.now == 2)
 
     def icon_Misc(self, show):
-        if show:
-            self.lcd.draw_icon(True, self.ICON, self.icon_leveling_selected, 126, 178)
-            self.lcd.draw_string_centered(
-                False,
-                self.lcd.font_8x8,
-                self.color_white,
-                self.color_background_black,
-                self.MENU_CHR_W,
-                0,
-                175,
-                247,
-                "Misc"
-            )
-            self.lcd.draw_rectangle(0, self.color_white, 126, 178, 226, 292)
-        else:
-            self.lcd.draw_icon(True, self.ICON, self.icon_leveling, 126, 178)
-            self.lcd.draw_string_centered(
-                False,
-                self.lcd.font_8x8,
-                self.color_white,
-                self.color_background_black,
-                self.MENU_CHR_W,
-                0,
-                175,
-                247,
-                "Misc"
-            )
+        self.rd_menu_row(3, show)
 
     def icon_StartInfo(self, show):
-        if show:
-            self.lcd.draw_icon(True, self.ICON, self.icon_Info_1, 145, 246)
-            self.lcd.draw_rectangle(0, self.color_white, 126, 178, 226, 292)
-            # self.lcd.move_screen_area(1, 132, 451, 159, 466, 186, 318)
-        else:
-            self.lcd.draw_icon(True, self.ICON, self.icon_Info_0, 145, 246)
-            # self.lcd.move_screen_area(1, 132, 423, 159, 435, 186, 318)
+        self.rd_menu_row(3, show)
 
     def show_tune(self):
-        if self.select_print.now == 0:
-            self.lcd.draw_icon(True, self.ICON, self.icon_tune_selected, 12, 191)
-            self.lcd.draw_icon(
-                False, self.selected_language, self.icon_TEXT_Tune_selected, 12, 225
-            )
-            self.lcd.draw_rectangle(0, self.color_white, 12, 191, 78, 251)
-        else:
-            self.lcd.draw_icon(True, self.ICON, self.icon_tune, 12, 191)
-            self.lcd.draw_icon(
-                False, self.selected_language, self.icon_TEXT_Tune, 12, 225
-            )
+        self.rd_print_button(0, "Tune", self.select_print.now == 0)
 
     def show_continue(self):
-        # Todo: Where is icon for continue text? replace for text if not found
-        if self.select_print.now == 1:
-            self.lcd.draw_icon(True, self.ICON, self.icon_continue_selected, 86, 191)
-            self.lcd.draw_icon(
-                False, self.selected_language, self.icon_TEXT_Pause_selected, 86, 225
-            )
-            self.lcd.draw_rectangle(0, self.color_white, 86, 191, 151, 251)
-        else:
-            self.lcd.draw_icon(True, self.ICON, self.icon_continue, 86, 191)
-            self.lcd.draw_icon(
-                False, self.selected_language, self.icon_TEXT_Pause, 86, 225
-            )
-            # self.lcd.move_screen_area(1, 1, 424, 31, 434, 121, 325)
+        self.rd_print_button(1, "Resume", self.select_print.now == 1)
 
     def show_pause(self):
-        if self.select_print.now == 1:
-            self.lcd.draw_icon(True, self.ICON, self.icon_pause_selected, 86, 191)
-            self.lcd.draw_icon(
-                False, self.selected_language, self.icon_TEXT_Pause_selected, 86, 225
-            )
-            self.lcd.draw_rectangle(0, self.color_white, 86, 191, 151, 251)
-        else:
-            self.lcd.draw_icon(True, self.ICON, self.icon_pause, 86, 191)
-            self.lcd.draw_icon(
-                False, self.selected_language, self.icon_TEXT_Pause, 86, 225
-            )
+        self.rd_print_button(1, "Pause", self.select_print.now == 1)
 
     def show_stop(self):
-        if self.select_print.now == 2:
-            self.lcd.draw_icon(True, self.ICON, self.icon_stop_selected, 160, 191)
-            self.lcd.draw_icon(
-                False, self.selected_language, self.icon_TEXT_Stop_selected, 160, 225
-            )
-            self.lcd.draw_rectangle(0, self.color_white, 160, 191, 225, 251)
-
-        else:
-            self.lcd.draw_icon(True, self.ICON, self.icon_stop, 160, 191)
-            self.lcd.draw_icon(
-                False, self.selected_language, self.icon_TEXT_Stop, 160, 225
-            )
+        self.rd_print_button(2, "Stop", self.select_print.now == 2)
 
     def Item_Prepare_Move(self, row):
         # Draw Move icon and text
@@ -4365,11 +5915,15 @@ class E3v3seDisplay:
     # --------------------------------------------------------------#
 
     def EachMomentUpdate(self, eventtime):
+        if getattr(self, "_flashing", False):
+            return eventtime + self._update_interval
+        self.lcd.busy = self.pd.status in ("printing", "paused")   # link shared with motion
+        if hasattr(self.lcd, "kick"):
+            self.lcd.kick()
         # variable update
         update = self.pd.update_variable()
         if self.last_status != self.pd.status:
             self.last_status = self.pd.status
-            print(self.pd.status)
             if self.pd.status == "printing":
                 self.Goto_PrintProcess()
             elif self.pd.status in ["operational", "complete", "standby", "cancelled"]:
@@ -4390,24 +5944,8 @@ class E3v3seDisplay:
             if self.pd.HMI_flag.print_finish and not self.pd.HMI_flag.done_confirm_flag:
                 self.pd.HMI_flag.print_finish = False
                 self.pd.HMI_flag.done_confirm_flag = True
-                # show percent bar and value
-                self.Draw_Print_ProgressBar(0)
-                # show print done confirm
-                self.lcd.draw_rectangle(
-                    1,
-                    self.color_background_black,
-                    0,
-                    250,
-                    self.lcd.screen_width - 1,
-                    self.STATUS_Y,
-                )
-                self.lcd.draw_icon(
-                    True,
-                    self.selected_language,
-                    self.icon_confirm_button,
-                    86,
-                    283,
-                )
+                self.Draw_Print_ProgressBar(100)
+                self.rd_print_done()
             elif self.pd.HMI_flag.pause_flag != self.pd.printingIsPaused():
                 # print status update
                 self.pd.HMI_flag.pause_flag = self.pd.printingIsPaused()
@@ -4424,16 +5962,35 @@ class E3v3seDisplay:
                 self.CompletedHoming()
 
         # If not in the following, draw the status area
-        status_area_blocklist = [self.MainMenu, self.MessagePopup, self.Misc, self.ManualProbeProcess, self.IconFinder]
+        status_area_blocklist = [self.MainMenu, self.MessagePopup, self.Misc, self.ManualProbeProcess, self.IconFinder, self.PrintProcess, self.print_preview, self.ObjectsPage, self.MacrosPage, self.LanguagePage, self.MorePage]
+        if update and self.checkkey == self.PrintProcess:
+            self.rd_print_status()
+        if self.checkkey == self.ObjectsPage:
+            self.fl_obj_tick()
+        if self.checkkey == self.MacrosPage:
+            self.fl_macro_tick()
+        if self.checkkey == self.MorePage:
+            self.mp_tick()
+        if update and self.checkkey == self.print_preview:
+            self.fl_heater_rows(200, 30, False)
+        # every 60 s forget what the LCD layer thinks is on screen, so a frame lost on the
+        # MCU link can never leave a stale number (identical opaque redraw = no flicker)
+        self._refresh_ticks = getattr(self, "_refresh_ticks", 0) + self._update_interval
+        if self._refresh_ticks >= 60 and hasattr(self.lcd, "invalidate"):
+            self._refresh_ticks = 0
+            self.lcd.invalidate()
+            update = True
         if update and self.checkkey not in status_area_blocklist:
-            self.Draw_Status_Area(update)
+            self.Draw_Status_Area(update, partial=True)
+        elif update and self.checkkey == self.MainMenu:
+            self.Draw_Main_Status()
 
         # Check for errors and/or incoming messages
         if self.display_status is not None and self.display_status.message and len(self.display_status.message) > 0 and self.last_display_status != self.display_status.message:
             self.show_popup(self.display_status.message)
             self.last_display_status = self.display_status.message
 
-        self.time_since_movement += 1
+        self.time_since_movement += self._update_interval
         if (self.time_since_movement >= self.display_dim_timeout) & (not self.is_dimmed):
             self.lcd.set_backlight_brightness(5)
             self.is_dimmed = True
@@ -4454,6 +6011,14 @@ class E3v3seDisplay:
             self.HMI_Control()
         elif self.checkkey == self.PrintProcess:
             self.HMI_Printing()
+        elif self.checkkey == self.ObjectsPage:
+            self.HMI_Objects()
+        elif self.checkkey == self.MacrosPage:
+            self.HMI_Macros()
+        elif self.checkkey == self.MorePage:
+            self.HMI_More()
+        elif self.checkkey == self.LanguagePage:
+            self.HMI_Language()
         elif self.checkkey == self.Print_window:
             self.HMI_PauseOrStop()
         elif self.checkkey == self.AxisMove:
