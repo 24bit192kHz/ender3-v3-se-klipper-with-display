@@ -1,7 +1,8 @@
 #!/bin/bash
 # Klipper (this fork) + Moonraker + Fluidd for the Ender 3 V3 SE with its stock display.
 #
-#   curl -fsSL https://raw.githubusercontent.com/24bit192kHz/ender3-v3-se-klipper-with-display/master/scripts/e3v3se/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/24bit192kHz/ender3-v3-se-klipper-with-display/master/scripts/e3v3se/install.sh -o install.sh
+#   bash install.sh
 #
 # Debian 12/13, Raspberry Pi OS, Armbian, Ubuntu. Run as a normal user with sudo rights.
 # An existing ~/klipper (KIAUH or manual install) is switched to this fork; Moonraker and Fluidd
@@ -19,7 +20,7 @@ ENV=$HOME/klippy-env
 
 say() { printf '\n== %s\n' "$*"; }
 [ "$(id -u)" -ne 0 ] || { echo "Run as a normal user with sudo rights, not root."; exit 1; }
-sudo -v
+sudo true
 
 say "Packages"
 sudo apt-get update -qq
@@ -165,19 +166,6 @@ EOF
     sudo ln -sf /etc/nginx/sites-available/fluidd /etc/nginx/sites-enabled/fluidd
     sudo systemctl restart nginx
 fi
-grep -q '^\[update_manager klipper\]' "$CFG/moonraker.conf" || cat >> "$CFG/moonraker.conf" <<EOF
-
-[update_manager klipper]
-type: git_repo
-path: ~/klipper
-origin: $REPO.git
-primary_branch: $BRANCH
-env: ~/klippy-env/bin/python
-requirements: scripts/klippy-requirements.txt
-install_script: scripts/install-octopi.sh
-managed_services: klipper
-EOF
-
 say "Start"
 sudo systemctl restart klipper
 sudo systemctl restart moonraker 2>/dev/null || true
