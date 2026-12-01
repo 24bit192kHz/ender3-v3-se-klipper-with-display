@@ -232,10 +232,13 @@ class TJC3224_LCD:
             if out:
                 self._raw_write(out)
                 self._tx_last = eventtime
-        except Exception:
+        except Exception as e:
             if not getattr(self, "_tx_error_logged", False):
                 self._tx_error_logged = True
-                logging.exception("TJC3224: display write failed, dropping %d queued bytes", len(self._txq))
+                if isinstance(e, AttributeError):   # board not connected yet: no bridge to write to
+                    logging.info("TJC3224: board not connected, dropping %d queued display bytes", len(self._txq))
+                else:
+                    logging.exception("TJC3224: display write failed, dropping %d queued bytes", len(self._txq))
             self._txq = bytearray()
             self._tx_barriers = []
             self._bulk = []
