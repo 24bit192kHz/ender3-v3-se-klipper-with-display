@@ -1,5 +1,11 @@
 # Configuration
 
+> [!NOTE]
+> This fork adds options for the redesigned interface and the faster screen link (`custom_tft`,
+> `fast_baud`, `bridge_query_time`, `bridge_buffer`) and the `DISPLAY_*` commands. See the
+> [README](https://github.com/24bit192kHz/ender3-v3-se-klipper-with-display#configuration).
+
+
 Thank you [Schnoog](https://schnoog.eu/hobbies/3dprinting/ender-3-v3-se-klippered) for much of this on this page.
 
 ## 0xD34D's Ender 3 V3 SE Configuration files

@@ -1,166 +1,132 @@
 <!-- markdownlint-disable-next-line MD041 -->
+**English** | [العربية](README.ar.md)
 
-[![Build Firmware](https://github.com/Atomique13/ender3-v3-se-klipper-with-display/actions/workflows/build-firmware.yaml/badge.svg)](https://github.com/Atomique13/ender3-v3-se-klipper-with-display/actions/workflows/build-firmware.yaml)
+# Klipper for the Ender 3 V3 SE with the stock display
 
-# Modified Klipper for the Creality Ender 3 V3 SE with display support
+Klipper with full support for the Creality Ender 3 V3 SE's original screen, no hardware changes.
+Fork of [jpcurti/ender3-v3-se-klipper-with-display](https://github.com/jpcurti/ender3-v3-se-klipper-with-display);
+this version adds a redesigned interface, Arabic, a Fluidd-style tools menu and a faster display link.
 
-This is a modified [Klipper](https://www.klipper3d.org/) that supports the original **Creality E3V3SE (Ender 3 V3 SE)** display by combining [E4ST2W3ST serial bridge](https://github.com/Klipper3d/klipper/commit/6469418d73be6743a7130b50fdb5a57d311435ca) with the [printer's display interface](https://github.com/jpcurti/E3V3SE_display_klipper) to make it possible to use the printer's display without any hardware modification. This repository is forked from [0XD34Ds klipper config](https://github.com/0xD34D/klipper_ender3_v3_se), but its commits can be applied separately from any other configuration.
+![The display running this firmware](e3v3se_docs/images/demo.gif)
 
-![Demonstration image](e3v3se_docs/images/display_e3v3se_klipper.gif)
+## Features
 
-## Installation
+- Redesigned home, print and file-preview pages with the slicer thumbnail, time, filament and layer data
+- Live layer preview while printing, and an objects page to cancel single parts (exclude object)
+- More menu: fans, speed/flow/pressure advance/retraction tuning, 3D bed mesh, timelapse, print history,
+  console, system information
+- English and Arabic (right to left); the language is asked once on first start and remembered
+- Pages drawn from pictures stored in the screen and paced by the screen's own replies: no partial or
+  flickering pages
+- Optional 230400 baud screen link, negotiated at every start; recovers by itself after a power cut
+- Works with the stock screen file and stock board firmware at a lower speed; the screen file and board
+  firmware from this repository unlock the full design and speed
 
-### Using pre-built binaries
+## Install
 
-Copy the `.bin` file from a [release](https://github.com/jpcurti/ender3-v3-se-klipper-with-display/releases) to a FAT32-formatted SD card and flash it into your printer as you would when installing Klipper. 
+One command installs Klipper (this fork), Moonraker and Fluidd and adds the display configuration.
 
-> [!IMPORTANT]
-> Remember to rename the file differently to the last flashed binary, otherwise the printer won't recognize it as a new file and won't update.
+| System | Command |
+| --- | --- |
+| Raspberry Pi OS, Debian, Ubuntu, Armbian | `curl -fsSL https://raw.githubusercontent.com/24bit192kHz/ender3-v3-se-klipper-with-display/master/scripts/e3v3se/get.sh \| bash` |
+| Proxmox VE host (creates an LXC container) | same command, as root on the host |
+| Other Linux (Arch, Fedora, openSUSE, Alpine) | same command; uses Docker Compose |
+| Windows 10/11 (WSL2 + usbipd) | `irm https://raw.githubusercontent.com/24bit192kHz/ender3-v3-se-klipper-with-display/master/scripts/e3v3se/get.ps1 \| iex` (PowerShell as administrator) |
 
-### Building from source
+Fluidd is then at `http://<host>/`. An existing Klipper installation (for example from KIAUH) is switched
+to this repository; an existing `printer.cfg` is kept and only missing sections are added.
+To choose the method yourself, set `E3V3SE_METHOD=native|docker|lxc`. The scripts are in
+[scripts/e3v3se](scripts/e3v3se) and [docker/e3v3se](docker/e3v3se).
 
-Clone the project, navigate to the repository directory and configure your build with `make menuconfig`:
+macOS cannot pass the printer's USB port to Klipper; use a Raspberry Pi or another Linux machine.
 
-```sh
-git clone https://github.com/jpcurti/ender3-v3-se-klipper-with-display
-cd ender3-v3-se-klipper-with-display
-make menuconfig
+## Board firmware
+
+Download from the [latest release](https://github.com/24bit192kHz/ender3-v3-se-klipper-with-display/releases/latest).
+Find your board under `Control > Info > Hardware version` on the stock firmware, or on the label on the
+mainboard.
+
+| Board | MCU | File | SD card location |
+| --- | --- | --- | --- |
+| CR4NS200320C13 | STM32F103, 28 KiB bootloader | `klipper-c13.bin` | card root |
+| CR4NS200320C14 | STM32F401, 64 KiB bootloader | `klipper-c14.bin` | folder `STM32F4_UPDATE` |
+
+Rename the file to a name the board has not flashed before (for example `fw-20261202.bin`), copy it to a
+FAT32 microSD card, insert the card and switch the printer on. Flashing takes about a minute.
+
+This firmware enlarges the screen bridge buffer from 192 to 255 bytes and reports the size to Klipper,
+which then sends to the screen at full rate and enables 230400 baud. Build it yourself with
+`make menuconfig` using `test/configs/displayv3se.config` (C13) or `test/configs/displayv3se-c14.config`
+(C14).
+
+## Screen file (optional)
+
+The redesigned pages and Arabic need the custom screen file `tjc.tft` from the release. Flash it from
+Klipper, with the printer idle (about 18 minutes):
+
+```
+DISPLAY_FLASH FILE=~/printer_data/config/tjc.tft
 ```
 
-In the configuration menu, enable the serial bridge for **USART2** and the klipper parameters for the Ender 3 V3 SE:
-![Demonstration image](e3v3se_docs/images/klipper_make_menuconfig_serial_bridge.png)
-
-> [!IMPORTANT]
-> If your printer uses the new motherboard revision, you will need to make these changes:
-> 
-> Processor model: `STM32F401`
->
-> Bootloader offset: `64KB bootloader`
->
-> You can check your motherboard revision by navigating to `Control > Info` on the printer's display. If it says `CR4NS200320C14` under `Hardware version`, you have the new motherboard revision.
-
-After that, build your own binaries with `make`, copy the `klipper.bin` from the `out` folder to a SD card and flash as you would do with Klipper.
-
-> [!IMPORTANT]
-> If your printer uses the new motherboard revision, you will need to place the firmware file in a folder named `STM32F4_UPDATE` instead of in the root folder.
-
+or copy it to `TJC_SET/tjc.tft` on a microSD card in the screen's slot. Then set `custom_tft: True`.
+Creality's official screen file restores the stock look. To build the file yourself from Creality's
+official V1.1.0 screen file, see [scripts/e3v3se_tft](scripts/e3v3se_tft).
 
 ## Configuration
 
-A section called `[e3v3se_display]` needs to be added to your `printer.cfg` file to enable the display. You can set a custom language and logging (defaulted to `english` and `false`, respectively), for example:
-
-```yaml
+```ini
 [e3v3se_display]
-language: portuguese
-logging: True
+custom_tft: True          # custom screen file is flashed (default False)
+language: english         # stock screen file only: english, portuguese, ...
+
+[save_variables]          # stores the language choice and the link speed
+filename: ~/printer_data/config/variables.cfg
 ```
 
-### Custom macros
+| Option | Default | Description |
+| --- | --- | --- |
+| `custom_tft` | `False` | Use the pages stored in the custom screen file (redesign, Arabic) |
+| `fast_baud` | `230400` with the 255 B firmware, else off | Screen link speed; `0` keeps 115200 |
+| `bridge_query_time` | `0.005` | How often the board forwards screen replies, in seconds |
+| `bridge_buffer` | read from the board | Only for boards with a 255 B build that does not report it |
+| `language` | `english` | Language of the stock screen file |
+| `logging` | `False` | Verbose log of the screen link |
 
-The new 'Misc' menu lists a set of custom macros that can be defined in your `printer.cfg` file.
+Menu macros: `[e3v3se_display MACRO1]` sections with `label`, `gcode` and optional `icon`, as in the
+original project; they appear under `Misc` and `More > Macros`.
 
-You can use this to call macros defined in Klipper using your screen directly, e.g.: load/unload filament, calibrate Z offset, calibrate bed mesh, clean nozzle, etc.
+Commands: `DISPLAY_LANGUAGE LANG=en|ar|ask`, `DISPLAY_FLASH FILE=`, `DISPLAY_SHOW PAGE=` (draw a page
+without key presses), `DISPLAY_TX` (link statistics), `DISPLAY_REDRAW`.
 
-In your `printer.cfg` file you can define the macros using a new config section `[e3v3se_display MACRO%I]` where `%i` is the macro number (this should be unique per macro). The following properties are available:
+## Performance
 
+Measured on the panel (C13 board, 255 B firmware, 230400 baud, custom screen file), median time from
+request to finished page:
 
-| Property | Data type | Required | Description                                                     |
-| -------- | --------- | -------- | --------------------------------------------------------------- |
-| label    | Text      | Yes      | Text to be displayed on the screen                              |
-| icon     | Integer   | No       | Internal firmware icon. Defaults to 14 (file icon)              |
-| gcode    | Text      | Yes      | GCODE to be run when the item is selected.  i.e`G28` for homing |
+| Page | Time |
+| --- | --- |
+| Objects | 61 ms |
+| System | 72 ms |
+| Home | 75 ms |
+| More | 82 ms |
+| Print, file preview | 91-93 ms |
+| Macros | 129 ms |
+| History | 154 ms |
+| Bed mesh (3D) | 169 ms |
 
-Some examples for your inspiration:
+With the stock board firmware and stock screen file, pages take 0.2-0.7 s. Screen traffic is reduced to
+40 B per 10 ms while printing, so it does not compete with motion commands.
 
-```yaml
-[e3v3se_display MACRO1]
-gcode: LOAD_FILAMENT
-label: Load filament
-icon: 14
+## Development
 
-[e3v3se_display MACRO2]
-gcode: UNLOAD_FILAMENT
-label: Unload filament
-icon: 14
+- Offline tests against a pixel model of the panel: `test/e3v3se_display/run_all.sh`
+- Screen file builder: [scripts/e3v3se_tft](scripts/e3v3se_tft)
+- Display driver: `klippy/extras/e3v3se_display.py`, `TJC3224.py`, `fl_more.py`, `rd_job.py`, `rd_layers.py`
 
-[e3v3se_display MACRO3]
-gcode: CALIBRATE_Z_OFFSET
-label: Calibrate Z offset
-icon: 12
+## Credits and license
 
-[e3v3se_display MACRO4]
-gcode: CALIBRATE_BED_MESH
-label: Calibrate bed mesh
-icon: 29
-
-[e3v3se_display MACRO5]
-gcode: CLEAN_NOZZLE
-label: Clean nozzle
-icon: 9
-```
-
-To browse the icon library, call the `ENDER_SE_DISPLAY_ICON_FINDER` macro using your Klipper console and use the screen to navigate through the icons.
-
-## Supported features
-
-The currently supported features are:
-
-
-| Feature                | Status  |
-| ---------------------- | ------- |
-| Print file             | &check; |
-| Tune print             | &check; |
-| Pause/continue print   | &check; |
-| Stop print             | &check; |
-| Move Axis              | &check; |
-| Home Axis              | &check; |
-| Set Z offset           | &check; |
-| Disable step motors    | &check; |
-| Preheat bed            | &check; |
-| Cooldown               | &check; |
-| Set nozzle temperature | &check; |
-| Set bed temperature    | &check; |
-| Set max speed          | &cross; |
-| Set max acceleration   | &cross; |
-| Set steps per-mm       | &cross; |
-| Manual probe popup     | &check; |
-| Custom macros menu     | &check; |
-
-Features that are not available are shown as a pop-up:
-
-![Demonstration image](e3v3se_docs/images/disabled_features.gif)
-
-## Important
-
-- This project is based on the **E3V3SE display firmware 1.0.6**. Any changes in the firmware version, such as a new version from Creality, can change the assets locations within the display memory and a new mapping would be necessary. A list of available firmware can be found [on Creality website](https://www.creality.com/pages/download-ender-3-v3-se) and a detailed instruction on how to update your display is available on [youtube](https://www.youtube.com/watch?v=8oRuCusCyUM&ab_channel=CrealityAfter-sale).
-
-## Related projects and credits
-
-- This repository is heavily based on the [DWIN_T5UIC1_LCD](https://github.com/odwdinc/DWIN_T5UIC1_LCD) repository for the E3V2 display and makes use of most of the available classes and methods implemented there, with the necessary modifications for the E3V3SE display. All credits goes to the [author of the DWIN_T5UIC1_LCD project](https://github.com/odwdinc) for making the version which this repository is based on.
-- This repository includes a proposed change proposed by [E4ST2W3ST](https://github.com/Klipper3d/klipper/commit/6469418d73be6743a7130b50fdb5a57d311435ca) to enable the MCU to act as a serial bridge between USB and the display serial port. Without his work, this project wouldn't exist.
-- This repository is forked and makes use of an already configuration for the ender 3 v3 se made by [0XD34D](https://github.com/0xD34D/klipper_ender3_v3_se), where a lot of different improvements were made.
-
-## FAQ
-
-### Printer is not flashing the .bin from the releases or built from source
-
-Please check if you are renaming the binaries between flashes as mentioned in the section [Using pre-built binaries](#using-pre-built-binaries)
-
-<!-- markdownlint-disable-next-line MD026 -->
-
-### After installing this project my display went crazy!
-
-Check if you installed the **E3V3SE display firmware 1.0.6** as mentioned in section [Important](#important)
-
-### I found a bug in the GUI or something doesn't work as expected
-
-Please [open an issue for bugs/feature requests](https://github.com/jpcurti/ender3-v3-se-klipper-with-display/issues) and make a question in the project [discussion](https://github.com/jpcurti/ender3-v3-se-klipper-with-display/discussions)
-
-## Other useful links
-
-- [Klipper documentation](https://www.klipper3d.org)
-- [Octoprint](https://octoprint.org/)
-- [Moonraker - Web API Server for Klipper](https://github.com/arksine/moonraker)
-- [DWIN_T5UIC1_LCD - Python class for the Ender 3 V2 LCD](https://github.com/odwdinc/DWIN_T5UIC1_LCD)
-- [jpcurti's Python based interface for the Creality Ender 3 V3 SE display running Klipper](https://github.com/jpcurti/E3V3SE_display_klipper)
-- [0xD34D's Ender3 V3 SE Klipper config](https://github.com/0xD34D/klipper_ender3_v3_se)
+Based on [Klipper](https://www.klipper3d.org/), [jpcurti's display support](https://github.com/jpcurti/ender3-v3-se-klipper-with-display),
+the E4ST2W3ST serial bridge and [0xD34D's printer configuration](https://github.com/0xD34D/ender3-v3-se-klipper-config).
+GPLv3, see [COPYING](COPYING). The screen file builder uses the TJC format code by naedioba, Clark Scheff
+and Max Zuidberg (GPLv3) and IBM Plex Sans Arabic (SIL Open Font License 1.1). The custom screen file
+contains Creality's screen program and fonts unchanged.

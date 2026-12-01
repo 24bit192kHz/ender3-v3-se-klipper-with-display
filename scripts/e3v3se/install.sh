@@ -126,7 +126,9 @@ EOF
 fi
 
 say "Fluidd"
-if [ ! -f "$HOME/fluidd/index.html" ]; then
+if [ -d "$HOME/mainsail" ] || ls /etc/nginx/sites-enabled/ 2>/dev/null | grep -q mainsail; then
+    echo "Mainsail is installed: keeping it, Fluidd not added."
+elif [ ! -f "$HOME/fluidd/index.html" ]; then
     mkdir -p "$HOME/fluidd"
     curl -fsSL https://github.com/fluidd-core/fluidd/releases/latest/download/fluidd.zip -o /tmp/fluidd.zip
     unzip -oq /tmp/fluidd.zip -d "$HOME/fluidd" && rm -f /tmp/fluidd.zip

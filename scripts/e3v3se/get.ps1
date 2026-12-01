@@ -1,0 +1,72 @@
+# One-line installer for Windows 10/11: Klipper (this fork) + Moonraker + Fluidd in WSL2 (Debian),
+# with the printer's USB port forwarded by usbipd-win. Run in PowerShell as administrator:
+#
+#   irm https://raw.githubusercontent.com/24bit192kHz/ender3-v3-se-klipper-with-display/master/scripts/e3v3se/get.ps1 | iex
+#
+# Run it again after the reboot that enabling WSL may require. Fluidd: http://localhost/
+$ErrorActionPreference = 'Stop'
+$Raw = 'https://raw.githubusercontent.com/24bit192kHz/ender3-v3-se-klipper-with-display/master'
+$Distro = 'Debian'
+
+function Say($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
+
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $admin) { throw 'Open PowerShell as administrator and run the command again.' }
+
+Say 'WSL2 and Debian'
+$distros = (wsl.exe --list --quiet 2>$null) -replace "`0", '' | Where-Object { $_ }
+if ($LASTEXITCODE -ne 0 -or -not ($distros -contains $Distro)) {
+    wsl.exe --install --distribution $Distro --no-launch
+    if ($LASTEXITCODE -ne 0) { throw 'WSL install failed. Enable virtualization in the BIOS and retry.' }
+    wsl.exe --list --quiet 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Host 'Restart Windows, then run the same command again.'; return }
+    $launcher = "$env:LOCALAPPDATA\Microsoft\WindowsApps\debian.exe"
+    if (Test-Path $launcher) { & $launcher install --root }
+}
+wsl.exe --set-default-version 2 | Out-Null
+
+Say 'User and systemd inside Debian'
+$setup = @'
+set -e
+id klipper >/dev/null 2>&1 || useradd -m -s /bin/bash -G dialout klipper
+apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo curl >/dev/null
+echo 'klipper ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/klipper && chmod 0440 /etc/sudoers.d/klipper
+printf '[boot]\nsystemd=true\n[user]\ndefault=klipper\n' > /etc/wsl.conf
+'@
+$setup -replace "`r", '' | wsl.exe -d $Distro -u root -- bash -s
+wsl.exe --terminate $Distro | Out-Null
+
+Say 'USB forwarding (usbipd-win)'
+if (-not (Get-Command usbipd -ErrorAction SilentlyContinue)) {
+    winget install --exact --id dorssel.usbipd-win --silent --accept-package-agreements --accept-source-agreements
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+$line = usbipd list | Select-String '1a86:7523' | Select-Object -First 1
+if ($line) {
+    $busid = ($line.ToString().Trim() -split '\s+')[0]
+    usbipd bind --busid $busid --force | Out-Null
+    # keep the printer attached to WSL across unplugs and reboots
+    $act = New-ScheduledTaskAction -Execute 'usbipd.exe' -Argument "attach --wsl --busid $busid --auto-attach"
+    $trg = New-ScheduledTaskTrigger -AtLogOn
+    Register-ScheduledTask -TaskName 'Klipper printer USB' -Action $act -Trigger $trg -RunLevel Highest -Force | Out-Null
+    Start-ScheduledTask -TaskName 'Klipper printer USB'
+    Write-Host "Printer (bus $busid) forwarded to WSL."
+} else {
+    Write-Host 'Printer not found on USB (CH340 1a86:7523). Plug it in and run this command again.'
+}
+
+Say 'Keep WSL running in the background'
+$act = New-ScheduledTaskAction -Execute 'wsl.exe' -Argument "-d $Distro --exec sleep infinity"
+$trg = New-ScheduledTaskTrigger -AtLogOn
+$set = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries
+Register-ScheduledTask -TaskName 'Klipper WSL' -Action $act -Trigger $trg -Settings $set -Force | Out-Null
+Start-ScheduledTask -TaskName 'Klipper WSL'
+Start-Sleep -Seconds 5
+
+Say 'Klipper, Moonraker, Fluidd'
+wsl.exe -d $Distro -u klipper -- bash -lc "cd ~ && curl -fsSL $Raw/scripts/e3v3se/install.sh -o install.sh && bash install.sh"
+if ($LASTEXITCODE -ne 0) { throw 'Install inside WSL failed (see the output above).' }
+
+Write-Host "`nDone. Fluidd: http://localhost/" -ForegroundColor Green
+Write-Host 'Other devices on your network: set networkingMode=mirrored in %UserProfile%\.wslconfig.'
