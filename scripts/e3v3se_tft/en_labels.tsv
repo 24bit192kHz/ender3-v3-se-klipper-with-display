@@ -1,0 +1,200 @@
+0400	87x31	
+0401	143x30	Printing speed
+0402	183x22	Printing
+0403	185x30	Back
+0404	143x30	Fan speed
+0405	143x30	Nozzle Temperature
+0406	143x30	Bed Temperature
+0407	87x31	Remain
+0408	183x22	File selection
+0409	183x22	Pause
+0410	143x30	Store Configuration
+0411	143x30	Read Configuration
+0412	143x30	Reset Configuration
+0413	143x30	Temperature
+0414	143x30	Motion
+0415	183x22	Motion
+0416	143x30	Preheat TPU
+0417	143x30	Preheat PLA
+0418	143x30	Auto home
+0419	143x30	Info
+0420	143x30	Disable stepper
+0421	183x22	Move
+0422	183x22	Prepare
+0423	143x30	Cooldown
+0424	143x30	Move X
+0425	143x30	Move Y
+0426	143x30	Move Z
+0427	143x30	Extruder
+0428	143x30	Move
+0429	143x30	Preheat PLA Settings
+0430	143x30	Preheat TPU Settings
+0431	183x22	Temperature
+0432	4x2	-
+0433	4x2	-
+0434	4x2	-
+0435	4x2	-
+0436	143x30	Steps-per-mm
+0437	143x30	Max Acceleration
+0438	143x30	Max Corner
+0439	143x30	Max Speed
+0440	143x20	Firmware version
+0441	143x20	Size
+0442	143x20	Contact details
+0443	183x22	Info
+0444	183x22	PLA Settings
+0445	143x30	Save PLA parameters
+0446	183x22	TPU Settings
+0447	143x30	Save TPU parameters
+0448	143x30	Language selection
+0449	208x120	Filaments ?g;é:;g\ reloaded,
+0450	208x120	F\lame;\lﬁsaa;:;g;[\’ngout,
+0451	208x64	Nozzle temperature is too low
+0452	208x120	Last unexgizi;;;‘mppage is
+0453	208x64	Nozzl;lgr%zseégz\g’;s r;?nl?:'high,
+0454	82x32	Cancel
+0455	82x32	Confirm
+0456	4x2	-
+0457	4x2	-
+0458	208x120	pauT::nm
+0459	208x120	St::zsvint
+0460	68x22	Tune
+0461	68x22	Tune
+0462	183x22	Control
+0463	183x22	Print finish
+0464	100x38	Confirm
+0465	208x120	Please insert.l;i:esslomge card.
+0466	208x64	No nth%ﬁ%‘é}ions are
+0467	183x22	Leveling...
+0468	183x22	Max Corner
+0469	183x22	Steps-per-mm
+0470	183x22	Max Speed
+0471	183x22	Max Acceleration
+0472	100x38	Confirm
+0473	4x2	-
+0474	82x32	Stop
+0475	68x22	Print
+0476	68x22	Print
+0477	100x38	Stop
+0478	82x32	Continue
+0479	4x2	-
+0480	143x30	Set PID Manually
+0481	143x30	Auto PID
+0482	143x30	PLA Fan speed
+0483	143x30	B oere
+0484	143x30	PLA Bed Temperature
+0485	143x30	Lt
+0486	143x30	TeEeture
+0487	143x30	TPU Fan speed
+0488	183x22	Language selection
+0489	143x30	Max Speed X
+0490	143x30	Max Speed Y
+0491	143x30	Max Speed Z
+0492	143x30	Max Speed E
+0493	4x2	-
+0494	143x30	Max Acceleration X
+0495	143x30	Max Acceleration Y
+0496	143x30	Max Acceleration Z
+0497	143x30	Max Acceleration E
+0498	143x30	Auto Set Hot Bed PID
+0499	143x30	Max Corner Speed X
+0500	143x30	Max Corner Speed Y
+0501	143x30	Max Corner Speed Z
+0502	143x30	Max Corner Speed E
+0503	143x30	Auto Set Nozzle PID.
+0504	143x30	Steps-per-mm X
+0505	143x30	Steps-per-mm Y
+0506	143x30	Steps-per-mm Z
+0507	143x30	Steps-per-mm E
+0508	164x40	Feedback
+0509	160x21	Estimated time:
+0510	160x21	Filament used :
+0511	160x21	Layer height :
+0512	4x2	-
+0513	183x22	Set PID Manually
+0514	143x30	Noz. Pval.
+0515	143x30	Noz.Ival.
+0516	143x30	Noz. Dval.
+0517	143x30	H&B P val.
+0518	143x30	H&B I val.
+0519	143x30	H&B D val.
+0520	183x22	Auto PID
+0521	4x2	-
+0522	208x64	Hotbed temperature is too low
+0523	208x64	Pigh ease ot down o st
+0524	216x56	%{?ﬁ%ﬁé’;‘ﬁéﬁ;ﬁi&%ﬁﬁi'
+0525	216x56	Testing done.
+0526	156x30	Nozzle Temperature
+0527	156x30	Bed Temperature §
+0528	183x22	Auto Set Nozzle PID
+0529	183x22	Auto Set Hot Bed PID
+0530	143x30	Extrude
+0531	143x30	Retract
+0532	192x64	Trim the |ggc|§ms at4s®
+0533	192x64	Retracting
+0534	192x64	
+0535	192x64	Pull out filaments quickly
+0536	183x22	Extrude
+0537	183x22	Retract
+0538	143x20	H/W VER
+0539	160x21	Calibration:
+0540	208x64	
+0541	208x120	
+0542	208x64	Scan the QR code togatehe
+0543	208x120	mmﬁ‘e’t’éj,"iz;e'z%fﬁg Wi the
+0544	208x120	CR‘T"“&*‘st{;é:'S&??é"""’“
+0545	4x2	-
+0546	4x2	-
+0547	4x2	-
+0548	4x2	-
+0549	4x2	-
+0550	4x2	-
+0551	4x2	-
+0552	4x2	-
+0553	4x2	-
+0554	4x2	-
+0555	4x2	-
+0556	4x2	-
+0557	4x2	-
+0558	4x2	-
+0559	4x2	-
+0560	4x2	-
+0561	4x2	-
+0562	4x2	-
+0563	4x2	-
+0564	4x2	-
+0565	4x2	-
+0566	4x2	-
+0567	4x2	-
+0568	4x2	-
+0569	4x2	-
+0570	4x2	-
+0571	82x32	Edit
+0572	82x32	Confirm
+0573	143x30	Edit leveling data
+0574	183x22	Edit leveling data
+0575	183x22	Completed
+0576	208x64	stsIiruagnieailse;‘il,J :a;zaj: check
+0577	4x2	-
+0578	183x22	Auto Z offset in progress.
+0579	192x45	Nozzle heating
+0580	192x45	Nozzle cleaning
+0581	192x45	Nozzle Auto Z offset
+0582	4x2	-
+0583	183x22	Startpunkt
+0584	100x18	Drucken
+0585	100x18	Vorbereiten
+0586	100x18	Steuerung
+0587	100x18	Info
+0588	68x22	Stop
+0589	68x22	Pause
+0590	100x18	Drucken
+0591	100x18	Vorbereiten
+0592	100x18	Steuerung
+0593	100x18	Info
+0594	68x22	Stop
+0595	68x22	Pause
+0596	100x18	Nivellierung
+0597	100x18	Nivellierung
+0598	143x30	mr‘r;gsnsation derZ-
+0599	183x22	Anpassen
