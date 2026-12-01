@@ -698,7 +698,8 @@ class E3v3seDisplay(MorePagesMixin):
         # power loss = the panel rebooted at 115200: start there directly (saves one firmware
         # restart per power-on). A clean stop records "clean"; a power cut / lost MCU does not.
         st = self._link_state()
-        if st is not None and not st.get("clean") and self.link_baud != 115200:
+        self._power_loss = st is not None and not st.get("clean")
+        if self._power_loss and self.link_baud != 115200:
             logging.info("e3v3se_display: last stop was not clean (power loss?): starting at 115200")
             self.link_baud = 115200
         self._next_baud = None
@@ -952,15 +953,21 @@ class E3v3seDisplay(MorePagesMixin):
         except Exception:
             pass
         tries = int((sv or {}).get("display_baud_tries", 0))
+        if getattr(self, "_power_loss", False) and tries >= 3 and not getattr(self, "_tries_reset", False):
+            tries, self._tries_reset = 0, True     # a power cycle earns a fresh set of tries
         other = 230400 if self.link_baud == 115200 else 115200
         if ok:
             logging.info("e3v3se_display: panel answers at %d baud", self.link_baud)
+            if (sv or {}).get("display_baud_hold") and self.link_baud == 115200:
+                return self.reactor.NEVER         # DISPLAY_FLASH pending: stay at 115200
             if self.link_baud == self.fast_baud:
                 if tries:
                     self.fl_run_gcode("SAVE_VARIABLE VARIABLE=display_baud_tries VALUE=0")
                 if self.link_baud > 115200:
                     lcd.TX_BUDGET = int(lcd.TX_BUDGET_FAST)
                 return self.reactor.NEVER
+            if sv is None:
+                return self.reactor.NEVER         # cannot store the speed: stay where it answers
             if tries >= 3:
                 # a move did not stick 3 times (restart loop): stay where it answers
                 logging.warning("e3v3se_display: panel would not move to %d baud (%d tries); staying at %d",
@@ -977,9 +984,17 @@ class E3v3seDisplay(MorePagesMixin):
                 self.fl_run_gcode("SAVE_VARIABLE VARIABLE=display_baud VALUE=%d\nSAVE_VARIABLE VARIABLE=display_baud_tries VALUE=%d\nRESTART"
                                   % (self.fast_baud, tries + 1))
             return self.reactor.NEVER
+        if sv is None:
+            # no [save_variables]: nothing can carry a speed across a restart, so never restart
+            logging.warning("e3v3se_display: panel silent at %d baud", self.link_baud)
+            return self.reactor.NEVER
         if tries >= 3:
-            logging.warning("e3v3se_display: panel silent at both speeds (%d tries); staying at %d",
-                            tries, self.link_baud)
+            # silent at both speeds (not connected, or busy): park at 115200, the speed the panel
+            # boots at, from the next start on. No restart now; retrying needs display_baud_tries=0
+            logging.warning("e3v3se_display: panel silent at both speeds (%d tries); next start at 115200",
+                            tries)
+            if self.link_baud != 115200:
+                self.fl_run_gcode("SAVE_VARIABLE VARIABLE=display_baud VALUE=115200")
             return self.reactor.NEVER
         if self._baud_idle():
             logging.warning("e3v3se_display: no answer at %d baud, retrying at %d", self.link_baud, other)
@@ -5320,6 +5335,18 @@ class E3v3seDisplay(MorePagesMixin):
             raise gcmd.error("DISPLAY_FLASH: %s is not a TJC T1 tft" % path)
         dry = gcmd.get_int("PROBE_ONLY", 0)
         lcd, reactor = self.lcd, self.reactor
+        if self.link_baud != 115200 and not dry:
+            # uploads run at 115200 (the tested speed): move the panel there, hold it across the
+            # restart, and ask for the command again. The hold is released when the flash ends.
+            lcd._raw_write(lcd.NATIVE_EXIT + b"baud=115200" + lcd.NATIVE_END)
+            reactor.pause(reactor.monotonic() + 0.2)
+            gcmd.respond_info("DISPLAY_FLASH: screen link set to 115200 for the update; Klipper restarts now. "
+                              "Run DISPLAY_FLASH FILE=%s again when it is ready." % gcmd.get("FILE"))
+            self._next_baud = 115200
+            self.fl_run_gcode("SAVE_VARIABLE VARIABLE=display_baud VALUE=115200\n"
+                              "SAVE_VARIABLE VARIABLE=display_baud_hold VALUE=1\n"
+                              "SAVE_VARIABLE VARIABLE=display_baud_tries VALUE=0\nRESTART")
+            return
         self._flashing = True
         old_budget = lcd.TX_BUDGET
         try:
@@ -5380,6 +5407,11 @@ class E3v3seDisplay(MorePagesMixin):
             reactor.pause(reactor.monotonic() + 0.5)
             self.lcd.handshake() if hasattr(self.lcd, "handshake") else None
             self.Goto_MainMenu()
+            if not dry:
+                # the panel rebooted at 115200: release the hold and negotiate the fast link again
+                self.fl_run_gcode("SAVE_VARIABLE VARIABLE=display_baud_hold VALUE=0")
+                self._baud_t0, self._baud_wait = None, 0
+                reactor.register_timer(self.fl_baud_check, reactor.monotonic() + 4.0)
 
     def fl_wake(self):
         """A remote page change counts as activity: undim like a knob turn would."""

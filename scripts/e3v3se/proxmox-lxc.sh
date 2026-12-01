@@ -20,6 +20,10 @@ CORES=${CORES:-2}
 HOSTNAME=${HOSTNAME_CT:-klipper}
 SERIAL=${SERIAL:-$(ls /dev/serial/by-id/usb-1a86_USB_Serial* 2>/dev/null | head -1 || true)}
 [ "$SERIAL" = none ] && SERIAL=""
+if [ -n "$SERIAL" ] && used=$(grep -l -- "$SERIAL" /etc/pve/lxc/*.conf 2>/dev/null) && [ -n "$used" ]; then
+    echo "The printer port is already passed to another container ($used): not adding it."
+    SERIAL=""
+fi
 
 command -v pct >/dev/null || { echo "Run this on a Proxmox VE host."; exit 1; }
 

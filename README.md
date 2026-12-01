@@ -7,8 +7,6 @@ Klipper with full support for the Creality Ender 3 V3 SE's original screen, no h
 Fork of [jpcurti/ender3-v3-se-klipper-with-display](https://github.com/jpcurti/ender3-v3-se-klipper-with-display);
 this version adds a redesigned interface, Arabic, a Fluidd-style tools menu and a faster display link.
 
-![The display running this firmware](e3v3se_docs/images/demo.gif)
-
 ## Features
 
 - Redesigned home, print and file-preview pages with the slicer thumbnail, time, filament and layer data
@@ -42,7 +40,7 @@ macOS cannot pass the printer's USB port to Klipper; use a Raspberry Pi or anoth
 
 ## Board firmware
 
-Download from the [latest release](https://github.com/24bit192kHz/ender3-v3-se-klipper-with-display/releases/latest).
+Download from the [releases page](https://github.com/24bit192kHz/ender3-v3-se-klipper-with-display/releases).
 Find your board under `Control > Info > Hardware version` on the stock firmware, or on the label on the
 mainboard.
 
@@ -116,6 +114,20 @@ request to finished page:
 
 With the stock board firmware and stock screen file, pages take 0.2-0.7 s. Screen traffic is reduced to
 40 B per 10 ms while printing, so it does not compete with motion commands.
+
+## What was tested
+
+| Part | Status |
+| --- | --- |
+| Display driver, screen file, 230400 link, power-cut recovery | On a printer with a C13 board, the custom screen file and a 255 B bridge firmware built from this source (that build predates the size report, so it ran with `bridge_buffer: 255`) |
+| Stock-firmware behaviour | Same printer with the large buffer disabled in software (48 B per 10 ms, 115200) |
+| Release `klipper-c13.bin`, `klipper-c14.bin` | Built from this commit; not yet flashed. The C14 build uses the C14 settings that ran upstream Klipper on a C14 board |
+| Install on Proxmox LXC and Debian 13 | Full run in a fresh container (no printer attached) |
+| Docker Compose | Full run on Arch Linux (no printer attached) |
+| Windows (WSL2 + usbipd) | Script checked for syntax only; not yet run on Windows |
+| Switching an existing KIAUH install; Docker install on Fedora/openSUSE/Alpine | Not yet run |
+
+Reports are welcome in the issues.
 
 ## Development
 
