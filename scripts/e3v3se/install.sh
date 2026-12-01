@@ -169,7 +169,7 @@ fi
 say "Start"
 sudo systemctl restart klipper
 sudo systemctl restart moonraker 2>/dev/null || true
-ip=$(hostname -I | awk '{print $1}')
+ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' | head -1)
 cat <<EOF
 
 Done. Fluidd: http://$ip/

@@ -18,6 +18,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 fetch() { curl -fsSL "$RAW/scripts/e3v3se/$1" -o "$TMP/$1"; }
+host_ip() { ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' | head -1; }
 as_root() { if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
 
 case "$(uname -s)" in
@@ -76,7 +77,7 @@ docker)
     fi
     printf 'PRINTER_SERIAL=%s\nFLUIDD_PORT=%s\nMOONRAKER_PORT=%s\n' "$serial" "${FLUIDD_PORT:-80}" "${MOONRAKER_PORT:-7125}" > .env
     if docker info >/dev/null 2>&1; then docker compose up -d --build; else as_root docker compose up -d --build; fi
-    echo "Done. Fluidd: http://$(hostname -I 2>/dev/null | awk '{print $1}'):${FLUIDD_PORT:-80}/"
+    echo "Done. Fluidd: http://$(host_ip):${FLUIDD_PORT:-80}/"
     ;;
 *) echo "E3V3SE_METHOD must be lxc, native or docker"; exit 1 ;;
 esac
