@@ -332,12 +332,8 @@ config() {
     done
     grep -q '^\[virtual_sdcard\]' "$CFG"/*.cfg || printf '\n[virtual_sdcard]\npath: %s/gcodes\n' "$DATA" >> "$CFG/printer.cfg"
     if [ -n "$NEWCFG" ]; then
-        for s in gcode_arcs respond; do
-            grep -q "^\[$s\]" "$CFG"/*.cfg || printf '\n[%s]\n' "$s" >> "$CFG/printer.cfg"
-        done
+        grep -q '^\[gcode_arcs\]' "$CFG"/*.cfg || printf '\n[gcode_arcs]\n' >> "$CFG/printer.cfg"
         grep -q '^\[firmware_retraction\]' "$CFG"/*.cfg || printf '\n[firmware_retraction]\nretract_length: 0.8\nretract_speed: 35\nunretract_speed: 30\n' >> "$CFG/printer.cfg"
-        grep -q '^max_extrude_cross_section' "$CFG/printer.cfg" ||
-            sed -i '/^\[extruder\]/a max_extrude_cross_section: 5' "$CFG/printer.cfg"
     fi
     macros
     client_macros
@@ -367,6 +363,10 @@ macros() {   # e3v3se-macros.cfg: replaced on updates while unchanged; included 
         return 0
     fi
     sed -i '0,/^\[e3v3se_display\]/s//[include e3v3se-macros.cfg]\n\n[e3v3se_display]/' "$CFG/printer.cfg"
+    # what the macros use: RESPOND, and a purge line wider than Klipper's default extrusion limit
+    grep -q '^\[respond\]' "$CFG"/*.cfg || printf '\n[respond]\n' >> "$CFG/printer.cfg"
+    grep -q '^max_extrude_cross_section' "$CFG/printer.cfg" ||
+        sed -i '/^\[extruder\]/a max_extrude_cross_section: 5' "$CFG/printer.cfg"
     note "print macros added: PRINT_START, PRINT_END, LOAD/UNLOAD_FILAMENT, M600 (e3v3se-macros.cfg)"
 }
 
@@ -452,7 +452,7 @@ EOF
     if ! grep -q '^\[update_manager klipper\]' "$mc"; then
         printf '\n[update_manager klipper]\n# this fork on purpose: no "unofficial remote" warning\nreport_anomalies: False\n' >> "$mc"; changed=1
     fi
-    if [ ! -d "$HOME/mainsail" ] && ! grep -q '^\[update_manager fluidd-config\]' "$mc"; then
+    if [ -d "$HOME/fluidd-config/.git" ] && ! grep -q '^\[update_manager fluidd-config\]' "$mc"; then
         printf '\n[update_manager fluidd-config]\ntype: git_repo\nprimary_branch: master\npath: ~/fluidd-config\norigin: https://github.com/fluidd-core/fluidd-config.git\nmanaged_services: klipper\n' >> "$mc"; changed=1
     fi
     [ -n "$changed" ] && note "update entries added to moonraker.conf"
