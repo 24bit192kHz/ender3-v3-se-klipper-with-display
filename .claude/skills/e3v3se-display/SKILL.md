@@ -30,3 +30,13 @@ Read `AGENTS.md` first (map, commands, rules). Extra knowledge that is not obvio
   board sometimes stays silent until one more power cycle. C13 on Klipper: `sdcard.py PORT rmbin + put
   BIN NAME` writes the printer's own card over USB. Stock Marlin cannot receive files over USB: keep a
   Klipper .bin on the card before switching a test board to Marlin.
+- Releases: tags `vYYYY.M.D` (Moonraker parses them; `e3v3se-*` tags show version "?"), assets
+  `klipper-c13.bin`, `klipper-c14.bin`, `tjc-<lang>.tft`, `manifest.json` (`scripts/e3v3se/manifest.py
+  DIR TAG`). Build firmware from a clean clone of the tag (debian:12, gcc 12.2). A GitHub pre-release
+  is used by the installer only with `E3V3SE_PRERELEASE=1`; promote it after the printer test.
+- Upstream: merge `Klipper3d/klipper` master (remote `klipper3d`); keep this fork's modules
+  (`e3v3se_display.py`, `prtouch.py`, serial bridge) compatible; run `test/e3v3se_display/run_all.sh`.
+- Print macros: `scripts/e3v3se/macros.cfg` -> `e3v3se-macros.cfg` (replaced on update only while
+  unchanged; not included if the user's config defines the same macro names). Fluidd client macros come
+  from fluidd-core/fluidd-config. `printer.prtouch` has no status: test
+  `printer.configfile.settings.prtouch`.

@@ -24,6 +24,7 @@ test/e3v3se_display/run_all.sh                       # driver tests, no printer 
 E3V3SE_LANG=de python3 scripts/e3v3se_tft/build.py STOCK_TJC.tft out/tjc-de.tft
 python3 scripts/e3v3se_site/build_site.py /tmp/site   # website
 cp test/configs/displayv3se.config .config && make olddefconfig && make   # C13 firmware
+python3 scripts/e3v3se/manifest.py DIR vYYYY.M.D            # release manifest (tags vYYYY.M.D)
 ```
 
 `STOCK_TJC.tft` is `TJC_SET/tjc.tft` from Creality's Ender 3 V3 SE firmware download (sha256 checked).
