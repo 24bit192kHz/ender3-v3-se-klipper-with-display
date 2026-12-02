@@ -83,6 +83,14 @@ code() {
         fi
         git -C "$KLIPPER" remote set-url origin "$REPO"
         git -C "$KLIPPER" fetch -q origin "$BRANCH" || die "git fetch failed"
+        # files copied in by hand that this branch also has would block the checkout: keep them aside
+        local f moved=0 keep
+        keep="$STATE/replaced-files-$(date +%Y%m%d-%H%M%S)"
+        while IFS= read -r f; do
+            git -C "$KLIPPER" cat-file -e "origin/$BRANCH:$f" 2>/dev/null || continue
+            mkdir -p "$keep/$(dirname "$f")" && mv "$KLIPPER/$f" "$keep/$f" && moved=$((moved + 1))
+        done < <(git -C "$KLIPPER" ls-files --others --exclude-standard)
+        [ "$moved" -gt 0 ] && note "$moved untracked file(s) the update replaces were moved to $keep"
         git -C "$KLIPPER" checkout -q -B "$BRANCH" "origin/$BRANCH" || die "git checkout failed"
     else
         git clone -q -b "$BRANCH" "$REPO" "$KLIPPER" || die "git clone failed"
