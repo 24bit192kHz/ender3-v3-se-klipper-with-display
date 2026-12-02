@@ -968,6 +968,7 @@ class E3v3seDisplay(MorePagesMixin):
             tries, self._tries_reset = 0, True     # a power cycle earns a fresh set of tries
         other = 230400 if self.link_baud == 115200 else 115200
         if ok:
+            self.panel_ok = True
             logging.info("e3v3se_display: panel answers at %d baud", self.link_baud)
             if (sv or {}).get("display_baud_hold") and self.link_baud == 115200:
                 return self.reactor.NEVER         # DISPLAY_FLASH pending: stay at 115200
@@ -5336,6 +5337,11 @@ class E3v3seDisplay(MorePagesMixin):
             self._fl_lang_chosen = True
             self.Goto_MainMenu()
 
+    def get_status(self, eventtime):
+        # for installers and UIs: has the panel answered, at which speed, is an upload running
+        return {"panel": bool(getattr(self, "panel_ok", False)), "link_baud": self.link_baud,
+                "flashing": bool(getattr(self, "_flashing", False))}
+
     def cmd_DISPLAY_FLASH(self, gcmd):
         """Upload a tjc.tft to the screen over the serial bridge (TJC whmi-wri protocol): no SD card.
         The printer must be idle. If the screen does not answer the start command, nothing is
@@ -5350,6 +5356,9 @@ class E3v3seDisplay(MorePagesMixin):
         if len(data) < 1024 or data[0x15] != 100:
             raise gcmd.error("DISPLAY_FLASH: %s is not a TJC T1 tft" % path)
         dry = gcmd.get_int("PROBE_ONLY", 0)
+        if not getattr(self, "panel_ok", False):
+            raise gcmd.error("DISPLAY_FLASH: the screen has not answered yet (link check still running); "
+                             "try again in a few seconds")
         lcd, reactor = self.lcd, self.reactor
         if self.link_baud != 115200 and not dry:
             # uploads run at 115200 (the tested speed): move the panel there, hold it across the

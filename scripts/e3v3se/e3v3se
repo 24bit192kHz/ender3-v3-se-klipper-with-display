@@ -48,6 +48,12 @@ wait_ready() {   # wait_ready seconds
     while [ $i -lt "$1" ]; do [ "$(klippy_state)" = ready ] && return 0; sleep 2; i=$((i + 2)); done
     return 1
 }
+dstatus() { api "/printer/objects/query?e3v3se_display" | python3 -c "import json,sys;print(json.load(sys.stdin)['result']['status']['e3v3se_display'].get('$1',''))" 2>/dev/null; }
+wait_panel() {   # wait_panel seconds: the driver found the screen
+    local i=0
+    while [ $i -lt "$1" ]; do [ "$(dstatus panel)" = True ] && return 0; sleep 2; i=$((i + 2)); done
+    return 1
+}
 var() { sed -n "s/^$1 = //p" "$CFG/variables.cfg" 2>/dev/null | tr -d "'\"" | head -1; }
 
 # ---------------------------------------------------------------------------------------------
@@ -455,21 +461,24 @@ screen_file() {
     say "Screen file ($file, about 18 minutes, keep the printer on)"
     tft=$(fetch_asset "$file") || { warn "Screen file download failed: screen left as it is"; return 0; }
     cp "$tft" "$CFG/$file"
-    local attempt msg
-    for attempt in 1 2; do
-        if [ "$(var display_baud)" != 115200 ]; then
+    local attempt msg="" baud
+    for attempt in 1 2 3 4; do
+        wait_ready 120 && wait_panel 90 || { note "screen link not up yet (attempt $attempt)"; continue; }
+        baud=$(dstatus link_baud)
+        if [ "$baud" != 115200 ]; then
             # uploads run at 115200: this call moves the screen link there and restarts Klipper
-            gcode "DISPLAY_FLASH FILE=$CFG/$file" 30; sleep 5; wait_ready 120
+            note "Moving the screen link to 115200 for the upload..."
+            gcode "DISPLAY_FLASH FILE=$CFG/$file" 30; sleep 10; continue
         fi
-        note "Uploading (attempt $attempt)..."
+        note "Uploading..."
         gcode "DISPLAY_FLASH FILE=$CFG/$file" 1500
-        msg=$(api "/server/gcode_store?count=30" | python3 -c '
+        msg=$(api "/server/gcode_store?count=40" | python3 -c '
 import json, sys
 for m in json.load(sys.stdin)["result"]["gcode_store"]:
-    if "DISPLAY_FLASH" in m["message"]: print(m["message"])' 2>/dev/null | tail -1)
-        note "$msg"
+    if m["message"].startswith(("// DISPLAY_FLASH", "!! DISPLAY_FLASH")): print(m["message"])' 2>/dev/null | tail -1)
+        note "${msg#// }"
         case "$msg" in *"done in"*) break ;; esac
-        msg=""
+        msg=""; sleep 10
     done
     if [ -z "$msg" ]; then
         warn "The screen file did not upload. The printer keeps working with the stock screen layout."
