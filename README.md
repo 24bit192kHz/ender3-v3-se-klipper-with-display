@@ -143,10 +143,10 @@ With the stock board firmware and stock screen file, pages take 0.2-0.7 s. Scree
 | Screen file update over USB (`DISPLAY_FLASH`) | Run while the link was at 230400: it switched to 115200, flashed, and returned to 230400 |
 | Stock-firmware behaviour | Same printer with the large buffer disabled in software (48 B per 10 ms, 115200) |
 | Release `klipper-c14.bin` | Built from this source; not yet flashed. The C14 build uses the C14 settings that ran upstream Klipper on a C14 board |
-| Install on Proxmox LXC and Debian 13 | Full run in a fresh container (no printer attached) |
-| Docker Compose | Full run on Arch Linux (no printer attached) |
-| Windows (WSL2 + usbipd) | Script checked for syntax only; not yet run on Windows |
-| Switching an existing KIAUH install; Docker install on Fedora/openSUSE/Alpine | Not yet run |
+| One-line installer, Linux | Run in fresh throwaway containers (no printer attached): Proxmox LXC + Debian 13, Ubuntu 24.04 (native); Fedora 44, openSUSE 16, Arch, Alpine 3.24, Rocky 10 (Docker) |
+| One-line installer, BSD | FreeBSD 15.1: stops with a clear message (Klipper's host software needs Linux) |
+| Windows (WSL2 + usbipd) | Windows 10 before build 19044.2311: stops and asks for Windows Update. Windows 11: test in progress |
+| Switching an existing install | An upstream Klipper + Moonraker + Fluidd install (KIAUH layout) on Debian 13 was switched to this repository by the same command |
 
 Reports are welcome in the issues.
 
