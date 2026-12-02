@@ -16,6 +16,12 @@ $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 if (-not $admin) { throw 'Open PowerShell as administrator and run the command again.' }
 
 Say 'WSL2 and Debian'
+# WSL from Microsoft's release needs Windows 10 21H2/22H2 with the November 2022 update (build 1904x.2311) or Windows 11
+$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+$build, $ubr = [int]$cv.CurrentBuildNumber, [int]$cv.UBR
+if ($build -lt 19044 -or ($build -lt 22000 -and $ubr -lt 2311)) {
+    throw "Windows $build.$ubr is too old for WSL2. Install the latest updates with Windows Update (Windows 10 21H2/22H2 build 19044.2311 or newer, or Windows 11), then run this command again."
+}
 # Windows features first (works on every build, unlike old inbox wsl.exe options)
 $restart = $false
 foreach ($f in 'Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform') {
@@ -45,7 +51,7 @@ if ($LASTEXITCODE -ne 0) {
 $distros = (& $Wsl --list --quiet 2>$null) -replace "`0", '' | Where-Object { $_ }
 if (-not ($distros -contains $Distro)) {
     & $Wsl --install --distribution $Distro --web-download --no-launch
-    if ($LASTEXITCODE -ne 0) { throw 'Debian could not be installed in WSL (see the message above). WSL2 needs virtualization enabled in the BIOS.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Debian could not be installed in WSL: see the message above. WSL2 also needs virtualization (VT-x/AMD-V) enabled in the BIOS.' }
 }
 
 Say 'User and systemd inside Debian'
