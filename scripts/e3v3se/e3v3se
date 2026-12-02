@@ -188,7 +188,8 @@ release() {   # downloads manifest of the newest release into $STATE/manifest.js
     REL=$(curl -fsSL "https://api.github.com/repos/$GH_REPO/releases?per_page=10" | python3 -c '
 import json, sys
 for r in json.load(sys.stdin):
-    if r["tag_name"].startswith("e3v3se-") and any(a["name"] == "manifest.json" for a in r["assets"]):
+    t = r["tag_name"]
+    if (t.startswith("e3v3se-") or t.startswith("v20")) and any(a["name"] == "manifest.json" for a in r["assets"]):
         print(r["tag_name"]); break' 2>/dev/null)
     [ -n "$REL" ] || { warn "No release with a manifest found on GitHub"; return 1; }
     curl -fsSL "https://github.com/$GH_REPO/releases/download/$REL/manifest.json" -o "$STATE/manifest.json" ||
@@ -307,7 +308,9 @@ wait_for_klipper() {
 config() {
     say "Printer config"
     local dev=${PORT:-$(ls /dev/serial/by-id/usb-1a86_USB_Serial* 2>/dev/null | head -1)}
+    NEWCFG=""
     if [ ! -f "$CFG/printer.cfg" ]; then
+        NEWCFG=1
         curl -fsSL "$BASE_CFG/printer-creality-ender3-v3-se-2023.cfg" -o "$CFG/printer.cfg" || die "base config download failed"
         curl -fsSL "$BASE_CFG/prtouch.cfg" -o "$CFG/prtouch.cfg"
         printf '\n[include prtouch.cfg]\n' >> "$CFG/printer.cfg"
@@ -326,6 +329,59 @@ config() {
         grep -q "^\[$s\]" "$CFG"/*.cfg || printf '\n[%s]\n' "$s" >> "$CFG/printer.cfg"
     done
     grep -q '^\[virtual_sdcard\]' "$CFG"/*.cfg || printf '\n[virtual_sdcard]\npath: %s/gcodes\n' "$DATA" >> "$CFG/printer.cfg"
+    if [ -n "$NEWCFG" ]; then
+        for s in gcode_arcs respond; do
+            grep -q "^\[$s\]" "$CFG"/*.cfg || printf '\n[%s]\n' "$s" >> "$CFG/printer.cfg"
+        done
+        grep -q '^\[firmware_retraction\]' "$CFG"/*.cfg || printf '\n[firmware_retraction]\nretract_length: 0.8\nretract_speed: 35\nunretract_speed: 30\n' >> "$CFG/printer.cfg"
+        grep -q '^max_extrude_cross_section' "$CFG/printer.cfg" ||
+            sed -i '/^\[extruder\]/a max_extrude_cross_section: 5' "$CFG/printer.cfg"
+    fi
+    macros
+    client_macros
+    # the screen language chosen now is used when the screen file is installed (also later, with the printer)
+    if [ -n "${E3V3SE_LANG:-}" ] && [[ " $LANGS " == *" $E3V3SE_LANG "* ]]; then
+        display_opt custom_tft_language "${LNAME[$E3V3SE_LANG]}"
+    fi
+}
+
+defined_macros() { [ $# -gt 0 ] || return 0; grep -ohiE '^\[gcode_macro +[A-Za-z0-9_]+\]' "$@" 2>/dev/null | sed -E 's/\[gcode_macro +//; s/\]//' | tr a-z A-Z | sort -u; }
+
+macros() {   # e3v3se-macros.cfg: replaced on updates while unchanged; included when no macro name clashes
+    local src=$KLIPPER/scripts/e3v3se/macros.cfg dst=$CFG/e3v3se-macros.cfg clash
+    [ -f "$src" ] || return 0
+    if [ ! -f "$dst" ] || [ "$(sha256sum < "$dst")" = "$(cat "$STATE/macros.sha" 2>/dev/null)" ]; then
+        cp "$src" "$dst"; sha256sum < "$dst" > "$STATE/macros.sha"
+    elif ! cmp -s "$src" "$dst"; then
+        note "e3v3se-macros.cfg was edited: kept; the new version is $src"
+    fi
+    grep -q '^\[include e3v3se-macros.cfg\]' "$CFG/printer.cfg" && return 0
+    local f others=()
+    for f in "$CFG"/*.cfg "$CFG"/*/*.cfg; do [ -f "$f" ] && [ "$f" != "$dst" ] && others+=("$f"); done
+    clash=$(comm -12 <(defined_macros "$dst") <(defined_macros "${others[@]}"))
+    if [ -n "$clash" ]; then
+        note "Print macros not added: your config already defines $(echo $clash | tr ' ' ',')."
+        note "They are in $dst if you want them ([include e3v3se-macros.cfg])."
+        return 0
+    fi
+    sed -i '0,/^\[e3v3se_display\]/s//[include e3v3se-macros.cfg]\n\n[e3v3se_display]/' "$CFG/printer.cfg"
+    note "print macros added: PRINT_START, PRINT_END, LOAD/UNLOAD_FILAMENT, M600 (e3v3se-macros.cfg)"
+}
+
+client_macros() {   # Fluidd's PAUSE/RESUME/CANCEL_PRINT (fluidd-core/fluidd-config), unless Mainsail or own ones
+    [ -d "$HOME/mainsail" ] && return 0
+    if [ ! -d "$HOME/fluidd-config" ]; then
+        git clone -q https://github.com/fluidd-core/fluidd-config.git "$HOME/fluidd-config" ||
+            { warn "fluidd-config download failed"; return 0; }
+    fi
+    [ -e "$CFG/fluidd.cfg" ] || ln -s "$HOME/fluidd-config/client.cfg" "$CFG/fluidd.cfg"
+    grep -qE '^\[include (fluidd|mainsail)\.cfg\]' "$CFG"/*.cfg && return 0
+    if [ -n "$(comm -12 <(printf 'CANCEL_PRINT\nPAUSE\nRESUME\n') <(defined_macros "$CFG"/*.cfg))" ]; then
+        note "Fluidd client macros not added: your config has its own PAUSE/RESUME/CANCEL_PRINT."
+        return 0
+    fi
+    sed -i '0,/^\[e3v3se_display\]/s//[include fluidd.cfg]\n\n[e3v3se_display]/' "$CFG/printer.cfg"
+    note "Fluidd client macros added (PAUSE, RESUME, CANCEL_PRINT)"
 }
 
 display_opt() {   # display_opt key value: set an option in [e3v3se_display]
@@ -386,6 +442,17 @@ EOF
     else
         git -C "$HOME/moonraker" pull -q --ff-only 2>/dev/null && note "updated" || note "kept as it is"
     fi
+    # Fluidd's update page: this Klipper fork is intended (no "unofficial remote" warning); fluidd-config updates
+    local mc=$CFG/moonraker.conf changed=""
+    [ -f "$mc" ] || return 0
+    if ! grep -q '^\[update_manager klipper\]' "$mc"; then
+        printf '\n[update_manager klipper]\n# this fork on purpose: no "unofficial remote" warning\nreport_anomalies: False\n' >> "$mc"; changed=1
+    fi
+    if [ ! -d "$HOME/mainsail" ] && ! grep -q '^\[update_manager fluidd-config\]' "$mc"; then
+        printf '\n[update_manager fluidd-config]\ntype: git_repo\nprimary_branch: master\npath: ~/fluidd-config\norigin: https://github.com/fluidd-core/fluidd-config.git\nmanaged_services: klipper\n' >> "$mc"; changed=1
+    fi
+    [ -n "$changed" ] && note "update entries added to moonraker.conf"
+    return 0
 }
 
 fluidd() {
