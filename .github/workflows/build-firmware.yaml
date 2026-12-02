@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Toolchains from the CI image (docker/ci/Dockerfile)
-        run: ln -sfn /opt/ci_build ci_build
+        run: mkdir -p ci_build && ln -sfn /opt/ci_build/* ci_build/
 
       - name: Build
         run: ./scripts/edited-ci-build.sh 2>&1
