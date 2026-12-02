@@ -175,10 +175,10 @@ Drucks ist der Displayverkehr auf 40 Byte pro 10 ms begrenzt, damit er Bewegungs
 | Aktualisierung der Displaydatei (`DISPLAY_FLASH`) | Bei 230400 Baud geflasht; arabische und russische Datei am Display geprüft |
 | Original-Firmware | Derselbe Drucker mit per Software abgeschaltetem großen Puffer |
 | `klipper-c14.bin` | Aus diesem Quellcode gebaut; noch nicht geflasht |
-| Installer, Druckererkennung | Klipper und originale Marlin-Firmware werden über USB unterschieden; C13 erkannt; kein Drucker, reines Ladekabel und belegter Port ergeben einen klaren Hinweis |
+| Installer, Druckererkennung | Klipper und originale Marlin-Firmware werden über USB unterschieden; C13 erkannt; ein belegter Port oder ein Drucker, der nicht antwortet, ergibt einen klaren Hinweis |
 | Installer, Proxmox | Frischer Debian-13-Container: Klipper, Moonraker, Fluidd, Bildschirmdatei, Prüfungen; erneutes Ausführen der Zeile aktualisierte denselben Container |
-| Installer, Firmware-Update | Alte Klipper-Firmware auf einem C13 über USB ersetzt (ohne Karte herauszunehmen), nach Aus- und Einschalten; originale Marlin zu Klipper und zurück über die microSD-Karte im Drucker |
-| Installer, Windows | Windows 11 24H2 und tiny11, Neuinstallationen ohne Drucker; Windows 10 vor Build 19044.2311 wird zum Update aufgefordert |
+| Installer, Firmware-Update | Alte Klipper-Firmware auf einem C13 über USB ersetzt (ohne Karte herauszunehmen), nach Aus- und Einschalten; bei originaler Marlin zeigt der Installer die Schritte mit der microSD-Karte |
+| Installer, Windows | Windows 11 24H2 und tiny11 (Neuinstallationen ohne Drucker) mit der ersten Version des Windows-Installers; Windows 10 vor Build 19044.2311 wird zum Update aufgefordert. Die aktuelle Version wurde unter Windows noch nicht erneut getestet |
 | Andere Systeme | Fedora, Arch und Alpine brechen mit „nicht unterstützt“ ab, bevor etwas heruntergeladen wird |
 
 Rückmeldungen sind in den Issues willkommen.

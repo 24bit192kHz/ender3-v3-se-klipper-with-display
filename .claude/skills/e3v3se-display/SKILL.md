@@ -18,9 +18,15 @@ Read `AGENTS.md` first (map, commands, rules). Extra knowledge that is not obvio
   labels; those two builds move the pages up by 600 (`PAGE_OFFSET` in `build.py`, `TFT_LANGS` offset).
 - Verify UI changes offline: `test/e3v3se_display/run_all.sh`; for pictures render a page with
   `difftest.py` helpers and look at the PNG. Demo GIFs: `scripts/e3v3se_site/gifs.sh`.
-- Install for users: `curl -fsSL 24bit192khz.github.io/e3v3se|bash` (Linux, Pi, Proxmox) or
-  `irm 24bit192khz.github.io/e3v3se/w|iex` (Windows, WSL2 + usbipd-win). `E3V3SE_METHOD=native|docker|lxc`
-  forces the method.
-- Firmware: C13 = `klipper-c13.bin` at the SD root; C14 = `klipper-c14.bin` in `STM32F4_UPDATE/`; the
-  file name must differ from the last flashed one. USB flashing (C13):
-  `scripts/flash-sdcard.sh -f klipper-c13.bin <serial> creality-ender3-v3-se-c13`.
+- Install and update for users: `curl -fsSL 24bit192khz.github.io/e3v3se|bash` (Debian/Ubuntu/Pi OS/
+  Armbian, Proxmox -> LXC tagged `e3v3se`) or `irm 24bit192khz.github.io/e3v3se/w|iex` (Windows, WSL2).
+  Other systems get "Not supported". All paths run one core, `scripts/e3v3se/e3v3se`
+  (`install|update|check|detect`); running the line again is the update. Release `manifest.json` holds
+  firmware versions and checksums.
+- `detect.py`: stock Marlin answers `\nM115\n` at 115200; Klipper is identified at 250000
+  (MCU, version, `SERIAL_BRIDGE_RX_BUFF_SIZE`). The port must be free (stop klipper).
+- Firmware: C13 = `klipper-c13.bin` at the SD root; C14 = `klipper-c14.bin` in `STM32F4_UPDATE/`. The
+  bootloader flashes a .bin whose name differs from the last one, only at power-on (not on reset); the
+  board sometimes stays silent until one more power cycle. C13 on Klipper: `sdcard.py PORT rmbin + put
+  BIN NAME` writes the printer's own card over USB. Stock Marlin cannot receive files over USB: keep a
+  Klipper .bin on the card before switching a test board to Marlin.

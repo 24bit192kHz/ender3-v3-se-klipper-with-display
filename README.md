@@ -167,10 +167,10 @@ traffic is limited to 40 bytes per 10 ms so it does not compete with motion comm
 | Screen file update (`DISPLAY_FLASH`) | Flashed while the link was at 230400; Arabic and Russian files checked on the panel |
 | Stock firmware | Same printer with the large buffer disabled in software |
 | `klipper-c14.bin` | Built from this source; not yet flashed |
-| Installer, printer detection | Klipper and stock Marlin told apart over USB; C13 recognised; no printer, wrong cable and busy port give a clear hint |
+| Installer, printer detection | Klipper and stock Marlin told apart over USB; C13 recognised; a busy port or a printer that does not answer gives a clear hint |
 | Installer, Proxmox | Fresh Debian 13 container: Klipper, Moonraker, Fluidd, screen file, checks; running the line again updated the same container |
-| Installer, firmware update | Old Klipper firmware on a C13 replaced over USB (no card removal) after a power cycle; stock Marlin to Klipper and back through the printer's own microSD card |
-| Installer, Windows | Windows 11 24H2 and tiny11, fresh installs without printer; Windows 10 before build 19044.2311 is asked to update |
+| Installer, firmware update | Old Klipper firmware on a C13 replaced over USB (no card removal) after a power cycle; on stock Marlin the installer shows the microSD card steps |
+| Installer, Windows | Windows 11 24H2 and tiny11 (fresh installs, no printer) with the first version of the Windows installer; Windows 10 before build 19044.2311 is asked to update. The current version has not been re-run on Windows yet |
 | Other systems | Fedora, Arch and Alpine stop with a "not supported" message before downloading anything |
 
 Reports are welcome in the issues.

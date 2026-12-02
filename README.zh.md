@@ -151,10 +151,10 @@ filename: ~/printer_data/config/variables.cfg
 | 屏幕文件更新（`DISPLAY_FLASH`） | 在 230400 连接下刷写；阿拉伯语和俄语文件已在屏幕上检查 |
 | 原装固件 | 同一台打印机，以软件方式禁用大缓冲区 |
 | `klipper-c14.bin` | 由本源码编译；尚未刷写 |
-| 安装程序，打印机识别 | 通过 USB 区分 Klipper 与原厂 Marlin；识别 C13 主板；没有打印机、仅充电线或端口被占用时给出明确提示 |
+| 安装程序，打印机识别 | 通过 USB 区分 Klipper 与原厂 Marlin；识别 C13 主板；端口被占用或打印机无响应时给出明确提示 |
 | 安装程序，Proxmox | 全新 Debian 13 容器：Klipper、Moonraker、Fluidd、屏幕文件和检查；再次运行同一命令会更新同一个容器 |
-| 安装程序，固件更新 | C13 上的旧版 Klipper 固件经 USB 替换（无需取出存储卡），断电重启后生效；通过打印机内的 microSD 卡在原厂 Marlin 与 Klipper 之间来回切换 |
-| 安装程序，Windows | Windows 11 24H2 和 tiny11，全新安装且无打印机；早于 19044.2311 的 Windows 10 会被提示更新 |
+| 安装程序，固件更新 | C13 上的旧版 Klipper 固件经 USB 替换（无需取出存储卡），断电重启后生效；原厂 Marlin 时安装程序会显示 microSD 卡操作步骤 |
+| 安装程序，Windows | 用 Windows 安装程序的第一个版本在 Windows 11 24H2 和 tiny11 上测试（全新安装，无打印机）；早于 19044.2311 的 Windows 10 会被提示更新。当前版本尚未在 Windows 上重新测试 |
 | 其他系统 | Fedora、Arch 和 Alpine 在下载任何内容之前显示“不支持”并停止 |
 
 欢迎在 issues 中反馈。

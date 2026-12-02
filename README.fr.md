@@ -175,10 +175,10 @@ commandes de mouvement.
 | Mise à jour du fichier d'écran (`DISPLAY_FLASH`) | Flashé avec la liaison à 230400 ; fichiers arabe et russe vérifiés sur l'écran |
 | Firmware d'origine | Même imprimante avec le grand tampon désactivé par logiciel |
 | `klipper-c14.bin` | Compilé à partir de ces sources ; pas encore flashé |
-| Installateur, détection de l'imprimante | Klipper et le Marlin d'origine distingués par USB ; carte C13 reconnue ; sans imprimante, avec un câble de charge seule ou un port occupé, un message clair s'affiche |
+| Installateur, détection de l'imprimante | Klipper et le Marlin d'origine distingués par USB ; carte C13 reconnue ; un port occupé ou une imprimante qui ne répond pas donne un message clair |
 | Installateur, Proxmox | Conteneur Debian 13 neuf : Klipper, Moonraker, Fluidd, fichier d'écran, vérifications ; relancer la ligne a mis à jour le même conteneur |
-| Installateur, mise à jour du firmware | Ancien firmware Klipper d'une C13 remplacé par USB (sans retirer la carte) après extinction et rallumage ; Marlin d'origine vers Klipper et retour via la carte microSD de l'imprimante |
-| Installateur, Windows | Windows 11 24H2 et tiny11, installations neuves sans imprimante ; Windows 10 avant le build 19044.2311 est invité à se mettre à jour |
+| Installateur, mise à jour du firmware | Ancien firmware Klipper d'une C13 remplacé par USB (sans retirer la carte) après extinction et rallumage ; avec le Marlin d'origine, l'installateur affiche les étapes avec la carte microSD |
+| Installateur, Windows | Windows 11 24H2 et tiny11 (installations neuves sans imprimante) avec la première version de l'installateur Windows ; Windows 10 avant le build 19044.2311 est invité à se mettre à jour. La version actuelle n'a pas encore été retestée sous Windows |
 | Autres systèmes | Fedora, Arch et Alpine s'arrêtent avec « non pris en charge » avant tout téléchargement |
 
 Les retours sont les bienvenus dans les issues.

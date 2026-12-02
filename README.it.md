@@ -176,10 +176,10 @@ interferire con i comandi di movimento.
 | Aggiornamento del file del display (`DISPLAY_FLASH`) | Flashato con il collegamento a 230400; file arabo e russo verificati sul display |
 | Firmware originale | Stessa stampante con il buffer grande disattivato via software |
 | `klipper-c14.bin` | Compilato da questi sorgenti; non ancora flashato |
-| Installer, rilevamento della stampante | Klipper e il Marlin di fabbrica distinti via USB; scheda C13 riconosciuta; senza stampante, con un cavo solo di ricarica o con la porta occupata compare un avviso chiaro |
+| Installer, rilevamento della stampante | Klipper e il Marlin di fabbrica distinti via USB; scheda C13 riconosciuta; una porta occupata o una stampante che non risponde dà un avviso chiaro |
 | Installer, Proxmox | Container Debian 13 nuovo: Klipper, Moonraker, Fluidd, file dello schermo, controlli; rieseguire la riga ha aggiornato lo stesso container |
-| Installer, aggiornamento del firmware | Vecchio firmware Klipper di una C13 sostituito via USB (senza estrarre la scheda) dopo spegnimento e riaccensione; dal Marlin di fabbrica a Klipper e ritorno tramite la microSD della stampante |
-| Installer, Windows | Windows 11 24H2 e tiny11, installazioni nuove senza stampante; a Windows 10 precedente alla build 19044.2311 viene chiesto di aggiornarsi |
+| Installer, aggiornamento del firmware | Vecchio firmware Klipper di una C13 sostituito via USB (senza estrarre la scheda) dopo spegnimento e riaccensione; con il Marlin di fabbrica l'installer mostra i passaggi con la microSD |
+| Installer, Windows | Windows 11 24H2 e tiny11 (installazioni nuove senza stampante) con la prima versione dell'installer per Windows; a Windows 10 precedente alla build 19044.2311 viene chiesto di aggiornarsi. La versione attuale non è ancora stata ritestata su Windows |
 | Altri sistemi | Fedora, Arch e Alpine si fermano con «non supportato» prima di scaricare qualsiasi cosa |
 
 Le segnalazioni sono benvenute nelle issue.

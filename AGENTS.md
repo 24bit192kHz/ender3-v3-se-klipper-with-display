@@ -13,7 +13,7 @@ mainboard). Everything outside the paths below is upstream Klipper; keep changes
 | `scripts/e3v3se_tft/` | Builds the custom `tjc.tft` from Creality's file. All page words are pictures rendered here |
 | `scripts/e3v3se_tft/translations.json` | UI words: English key -> `{code: text}` for de es fr it ja ko pt ru tr zh |
 | `test/e3v3se_display/` | Offline tests: pixel model of the panel (`difftest.py`), fake printer (`fake.py`) |
-| `scripts/e3v3se/`, `docker/e3v3se/` | One-line installers (`get.sh`, `get.ps1`), Proxmox LXC, Docker |
+| `scripts/e3v3se/` | Installer core `e3v3se` (install/update/check/detect), entry points `get.sh`, `get.ps1`, `proxmox-lxc.sh`; `detect.py`, `sdcard.py` (card inside the printer over USB), `manifest.py` |
 | `scripts/e3v3se_site/` | Website builder and demo GIFs |
 | `src/`, `test/configs/displayv3se*.config` | Board firmware: 255-byte screen bridge buffer (C13 STM32F103, C14 STM32F401) |
 

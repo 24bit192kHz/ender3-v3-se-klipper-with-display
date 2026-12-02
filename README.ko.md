@@ -167,10 +167,10 @@ filename: ~/printer_data/config/variables.cfg
 | 화면 파일 업데이트(`DISPLAY_FLASH`) | 230400 통신 중에 기록함. 아랍어와 러시아어 파일을 실제 화면에서 확인 |
 | 순정 펌웨어 | 같은 프린터에서 큰 버퍼를 소프트웨어로 끄고 확인 |
 | `klipper-c14.bin` | 이 소스에서 빌드함. 아직 기록하지 않음 |
-| 설치 프로그램, 프린터 감지 | USB로 Klipper와 순정 Marlin을 구분하고 C13 보드를 인식. 프린터가 없거나 충전 전용 케이블이거나 포트가 사용 중이면 분명한 안내를 표시 |
+| 설치 프로그램, 프린터 감지 | USB로 Klipper와 순정 Marlin을 구분하고 C13 보드를 인식. 포트가 사용 중이거나 프린터가 응답하지 않으면 분명한 안내를 표시 |
 | 설치 프로그램, Proxmox | 새 Debian 13 컨테이너: Klipper, Moonraker, Fluidd, 화면 파일, 점검. 같은 한 줄을 다시 실행하면 같은 컨테이너를 업데이트 |
-| 설치 프로그램, 펌웨어 업데이트 | C13의 오래된 Klipper 펌웨어를 USB로 교체(카드 분리 없이), 전원을 껐다 켠 뒤 적용. 프린터 안의 microSD 카드로 순정 Marlin과 Klipper 사이를 왕복 |
-| 설치 프로그램, Windows | Windows 11 24H2와 tiny11, 프린터 없는 새 설치. 빌드 19044.2311 이전의 Windows 10에는 업데이트를 안내 |
+| 설치 프로그램, 펌웨어 업데이트 | C13의 오래된 Klipper 펌웨어를 USB로 교체(카드 분리 없이), 전원을 껐다 켠 뒤 적용. 순정 Marlin이면 microSD 카드 단계를 안내 |
+| 설치 프로그램, Windows | Windows 용 설치 프로그램의 첫 버전으로 Windows 11 24H2와 tiny11에서 확인(프린터 없는 새 설치). 빌드 19044.2311 이전의 Windows 10에는 업데이트를 안내. 현재 버전은 아직 Windows에서 다시 테스트하지 않음 |
 | 기타 시스템 | Fedora, Arch, Alpine은 아무것도 내려받기 전에 "지원하지 않음" 메시지를 보여 주고 멈춤 |
 
 문제나 의견은 issues에 남겨 주세요.

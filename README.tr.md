@@ -172,10 +172,10 @@ trafiği, hareket komutlarıyla çakışmaması için 10 ms'de 40 baytla sınır
 | Ekran dosyası güncelleme (`DISPLAY_FLASH`) | Bağlantı 230400'deyken yüklendi; Arapça ve Rusça dosyalar ekranda kontrol edildi |
 | Orijinal yazılım | Aynı yazıcı, büyük arabellek yazılımla kapatılmış |
 | `klipper-c14.bin` | Bu kaynaktan derlendi; henüz yüklenmedi |
-| Kurulum, yazıcı algılama | Klipper ile fabrika Marlin USB üzerinden ayırt edilir; C13 kartı tanınır; yazıcı yoksa, yalnızca şarj kablosu varsa veya port meşgulse açık bir ipucu verilir |
+| Kurulum, yazıcı algılama | Klipper ile fabrika Marlin USB üzerinden ayırt edilir; C13 kartı tanınır; port meşgulse veya yazıcı yanıt vermiyorsa açık bir ipucu verilir |
 | Kurulum, Proxmox | Yeni Debian 13 kapsayıcı: Klipper, Moonraker, Fluidd, ekran dosyası, kontroller; aynı satırı yeniden çalıştırmak aynı kapsayıcıyı güncelledi |
-| Kurulum, ürün yazılımı güncellemesi | C13 üzerindeki eski Klipper yazılımı USB ile değiştirildi (kart çıkarılmadan), kapatıp açtıktan sonra; yazıcının kendi microSD kartıyla fabrika Marlin'den Klipper'a ve geri |
-| Kurulum, Windows | Windows 11 24H2 ve tiny11, yazıcısız temiz kurulumlar; 19044.2311 sürümünden eski Windows 10 sürümleri için güncelleme istenir |
+| Kurulum, ürün yazılımı güncellemesi | C13 üzerindeki eski Klipper yazılımı USB ile değiştirildi (kart çıkarılmadan), kapatıp açtıktan sonra; fabrika Marlin'de kurulum microSD kart adımlarını gösterir |
+| Kurulum, Windows | Windows 11 24H2 ve tiny11 (yazıcısız temiz kurulumlar), Windows kurulumunun ilk sürümüyle; 19044.2311 sürümünden eski Windows 10 için güncelleme istenir. Güncel sürüm Windows'ta henüz yeniden test edilmedi |
 | Diğer sistemler | Fedora, Arch ve Alpine hiçbir şey indirmeden "desteklenmiyor" mesajıyla durur |
 
 Geri bildirimlerinizi issues bölümüne bekliyoruz.
