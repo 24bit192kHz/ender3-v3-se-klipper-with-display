@@ -15,6 +15,13 @@ if [ $? -eq 0 ]; then
         exit 0
     fi
 
+    if grep -Eq '^CONFIG_WANT_PRTOUCH=y$' ${CFGFILE}; then
+        echo ""
+        echo "Software divide detected: Creality's PRTouch code (dirzctl.c, hx711s.c) uses 64-bit divides"
+        echo ""
+        exit 0
+    fi
+
     echo ""
     echo "ERROR: A software run-time divide operation was found"
     echo ""
