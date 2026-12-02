@@ -36,3 +36,7 @@ jobs:
           git push
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Hand the workspace back to the runner user (the container runs as root)
+        if: always()
+        run: chown -R 1000:1000 "$GITHUB_WORKSPACE"

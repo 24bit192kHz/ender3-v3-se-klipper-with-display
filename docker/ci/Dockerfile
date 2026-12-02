@@ -11,4 +11,5 @@ RUN ./scripts/ci-install.sh && rm -rf /opt/ci_cache /var/lib/apt/lists/* /root/.
 # ccache in front of the host, AVR and ARM compilers (most of the MCU builds)
 RUN mkdir -p /opt/ccache-bin && for c in gcc cc avr-gcc arm-none-eabi-gcc; do \
       ln -s /usr/bin/ccache /opt/ccache-bin/$c; done
+RUN git config --system --add safe.directory '*'
 ENV PATH=/opt/ccache-bin:$PATH CCACHE_DIR=/ccache CCACHE_MAXSIZE=5G CCACHE_COMPILERCHECK=content

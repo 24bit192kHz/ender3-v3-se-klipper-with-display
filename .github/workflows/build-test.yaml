@@ -26,3 +26,7 @@ jobs:
       with:
         name: data-dict
         path: ci_build/dict
+
+    - name: Hand the workspace back to the runner user (the container runs as root)
+      if: always()
+      run: chown -R 1000:1000 "$GITHUB_WORKSPACE"
