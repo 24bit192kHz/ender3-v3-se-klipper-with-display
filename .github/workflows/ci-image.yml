@@ -1,0 +1,21 @@
+# Rebuild the CI image on the self-hosted runner when its inputs change (local registry, no pulls from outside)
+name: CI image
+on:
+  push:
+    paths:
+      - docker/ci/**
+      - scripts/ci-install.sh
+      - scripts/klippy-requirements.txt
+      - scripts/tests-requirements.txt
+  workflow_dispatch:
+
+jobs:
+  image:
+    runs-on: [self-hosted, e3v3se]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and push to the runner's registry
+        run: |
+          docker build -f docker/ci/Dockerfile -t localhost:5000/e3v3se-ci:22.04 .
+          docker push localhost:5000/e3v3se-ci:22.04
+          docker image prune -f

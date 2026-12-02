@@ -10,7 +10,7 @@ on:
       - .github/workflows/klipper3d-deploy.yaml
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, e3v3se]
     steps:
       - uses: actions/checkout@v5
       - name: Setup python

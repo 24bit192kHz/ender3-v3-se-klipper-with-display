@@ -4,20 +4,19 @@ on: workflow_dispatch
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, e3v3se]
+    container:
+      image: localhost:5000/e3v3se-ci:22.04
+      volumes:
+        - /home/runner/ccache:/ccache
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      MAKEFLAGS: -j12
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup cache
-        uses: actions/cache@v4
-        with:
-          path: ci_cache
-          key: ${{ runner.os }}-build-${{ hashFiles('scripts/edited-ci-install.sh') }}
-          restore-keys: |
-            ${{ runner.OS }}-build-
-
-      - name: Prepare build
-        run: ./scripts/edited-ci-install.sh
+      - name: Toolchains from the CI image (docker/ci/Dockerfile)
+        run: ln -sfn /opt/ci_build ci_build
 
       - name: Build
         run: ./scripts/edited-ci-build.sh 2>&1
