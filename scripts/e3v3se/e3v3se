@@ -146,11 +146,13 @@ explain() {
         note "- Try another USB port; avoid unpowered hubs."
         [ -e /proc/sys/fs/binfmt_misc/WSLInterop ] &&
             note "- Windows: run the installer command again in PowerShell after plugging in (it forwards the port to WSL)."
-        [ -f /run/host/container-manager ] || grep -qa container=lxc /proc/1/environ 2>/dev/null &&
+        { [ -f /run/host/container-manager ] || grep -qa container=lxc /proc/1/environ 2>/dev/null; } &&
             note "- Proxmox: the port must be passed to this container (the installer does it on the host)."
         ;;
     silent)
         warn "Printer on $PORT does not answer."
+        { [ -f /run/host/container-manager ] || grep -qa container=lxc /proc/1/environ 2>/dev/null; } &&
+            note "- Is the printer switched on and plugged in? In a container a switched-off printer looks like this."
         note "- Switch the printer off and on, wait 10 s, then try again."
         note "- If the screen stays blue or dark: the board may have no working firmware. Flash it from a microSD card"
         note "  (C13: klipper-c13.bin in the card root, C14: klipper-c14.bin in the STM32F4_UPDATE folder)."
