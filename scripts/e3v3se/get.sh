@@ -24,6 +24,10 @@ as_root() { if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
 case "$(uname -s)" in
     Linux) ;;
     Darwin) echo "macOS cannot pass the printer's USB port to Klipper. Use a Raspberry Pi or any Linux machine."; exit 1 ;;
+    FreeBSD|OpenBSD|NetBSD|DragonFly)
+        echo "Klipper's host software and Moonraker need Linux (Moonraker uses inotify). Install on a Linux machine,"
+        echo "or run Debian in a VM (bhyve, vmm) with the printer's USB port passed through, then use this command there."
+        exit 1 ;;
     *) echo "Unsupported system. On Windows run in PowerShell (as administrator):"
        echo "  irm $RAW/scripts/e3v3se/get.ps1 | iex"; exit 1 ;;
 esac
