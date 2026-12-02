@@ -5,6 +5,7 @@
 #
 # Run it again after the reboot that enabling WSL may require. Fluidd: http://localhost/
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'      # Windows PowerShell downloads far faster without the progress bar
 $Raw = 'https://raw.githubusercontent.com/24bit192kHz/ender3-v3-se-klipper-with-display/master'
 $Distro = 'Debian'
 
