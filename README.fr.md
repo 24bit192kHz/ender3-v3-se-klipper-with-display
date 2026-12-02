@@ -15,7 +15,7 @@ Site : [24bit192khz.github.io/ender3-v3-se-klipper-with-display](https://24bit19
 
 ## Installation
 
-Linux, Raspberry Pi, Proxmox :
+Linux (Debian, Ubuntu, Raspberry Pi OS, Armbian) et Proxmox :
 
 ```sh
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
@@ -27,20 +27,34 @@ Windows 10/11 (PowerShell en administrateur) :
 irm 24bit192khz.github.io/e3v3se/w|iex
 ```
 
-La commande installe Klipper (ce fork), Moonraker et Fluidd et ajoute la configuration de l'écran.
-Fluidd est ensuite accessible à `http://<host>/`.
+La commande trouve l'imprimante sur l'USB et vérifie ce qu'elle exécute :
+
+- Klipper sur une carte C13 : le firmware de la carte est mis à jour par USB (écrit sur la carte
+  microSD de l'imprimante, puis un arrêt et redémarrage).
+- Firmware Creality, ou carte C14 : le fichier du firmware est préparé et les étapes avec la carte
+  microSD sont affichées ; l'installation continue dès que la carte répond avec Klipper.
+- Rien sur l'USB : la commande indique quoi vérifier (alimentation, câble de données, port).
+
+Elle installe ensuite Klipper (ce fork), Moonraker et Fluidd, flashe le fichier d'écran dans votre
+langue (environ 18 minutes) et vérifie l'imprimante, les services et la liaison avec l'écran. Fluidd
+est ensuite accessible à `http://<host>/`.
+
+Relancez la même commande pour mettre à jour. Sur la machine elle-même, `e3v3se update` fait la même
+chose et `e3v3se check` lance les vérifications. Si Klipper ne démarre pas après une mise à jour, la
+version précédente est restaurée.
 
 - Debian, Ubuntu, Raspberry Pi OS, Armbian : installation directe. Une installation existante de Klipper
   (par exemple via KIAUH) est basculée sur ce dépôt ; le `printer.cfg` existant est conservé.
-- Hôte Proxmox VE : un nouveau conteneur LXC Debian avec le port USB de l'imprimante.
-- Autres Linux (Arch, Fedora, openSUSE, Alpine, Rocky) : Docker Compose.
-- Windows : WSL2 avec Debian, le port USB de l'imprimante est transmis par usbipd-win. Windows demande
-  un redémarrage ; relancez ensuite la même commande.
-- macOS et les BSD ne peuvent pas exécuter la partie hôte de Klipper ; utilisez un Raspberry Pi ou un
-  autre ordinateur sous Linux.
+- Hôte Proxmox VE : un conteneur Debian avec le port USB de l'imprimante ; la commande le met à jour la
+  fois suivante.
+- Windows : WSL2 avec Debian, le port USB de l'imprimante est transmis par usbipd-win. Windows demande un
+  redémarrage ; relancez ensuite la commande.
+- Les autres systèmes (autres distributions Linux, macOS, BSD) ne sont pas pris en charge. Un Raspberry
+  Pi avec Raspberry Pi OS Lite est l'hôte le plus simple.
 
-`E3V3SE_METHOD=native|docker|lxc` permet de choisir la méthode. Scripts :
-[scripts/e3v3se](scripts/e3v3se), [docker/e3v3se](docker/e3v3se).
+Options : `E3V3SE_LANG=fr` (langue de l'écran), `E3V3SE_SCREEN=skip`, `E3V3SE_FIRMWARE=skip`,
+`E3V3SE_NO_PRINTER=1`, par exemple `curl -fsSL 24bit192khz.github.io/e3v3se|E3V3SE_LANG=fr bash`.
+Scripts : [scripts/e3v3se](scripts/e3v3se).
 
 ## Fonctionnalités
 
@@ -161,9 +175,11 @@ commandes de mouvement.
 | Mise à jour du fichier d'écran (`DISPLAY_FLASH`) | Flashé avec la liaison à 230400 ; fichiers arabe et russe vérifiés sur l'écran |
 | Firmware d'origine | Même imprimante avec le grand tampon désactivé par logiciel |
 | `klipper-c14.bin` | Compilé à partir de ces sources ; pas encore flashé |
-| Installateur, Linux | Conteneurs neufs sans imprimante : Debian 13 (LXC Proxmox), Ubuntu 24.04, Fedora 44, openSUSE 16, Arch, Alpine 3.24, Rocky 10 ; une installation existante du projet amont a été basculée |
+| Installateur, détection de l'imprimante | Klipper et le Marlin d'origine distingués par USB ; carte C13 reconnue ; sans imprimante, avec un câble de charge seule ou un port occupé, un message clair s'affiche |
+| Installateur, Proxmox | Conteneur Debian 13 neuf : Klipper, Moonraker, Fluidd, fichier d'écran, vérifications ; relancer la ligne a mis à jour le même conteneur |
+| Installateur, mise à jour du firmware | Ancien firmware Klipper d'une C13 remplacé par USB (sans retirer la carte) après extinction et rallumage ; Marlin d'origine vers Klipper et retour via la carte microSD de l'imprimante |
 | Installateur, Windows | Windows 11 24H2 et tiny11, installations neuves sans imprimante ; Windows 10 avant le build 19044.2311 est invité à se mettre à jour |
-| Installateur, BSD | FreeBSD 15.1 s'arrête avec un message clair |
+| Autres systèmes | Fedora, Arch et Alpine s'arrêtent avec « non pris en charge » avant tout téléchargement |
 
 Les retours sont les bienvenus dans les issues.
 

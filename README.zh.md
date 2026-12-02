@@ -14,7 +14,7 @@
 
 ## 安装
 
-Linux、树莓派、Proxmox：
+Linux（Debian、Ubuntu、Raspberry Pi OS、Armbian）和 Proxmox：
 
 ```sh
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
@@ -26,19 +26,22 @@ Windows 10/11（以管理员身份运行 PowerShell）：
 irm 24bit192khz.github.io/e3v3se/w|iex
 ```
 
-该命令会安装 Klipper（本分支）、Moonraker 和 Fluidd，并添加屏幕配置。之后可在 `http://<host>/`
-打开 Fluidd。
+该命令会在 USB 上查找打印机并检查其运行的固件：
 
-- Debian、Ubuntu、Raspberry Pi OS、Armbian：直接安装。已有的 Klipper 安装（例如通过 KIAUH）
-  会切换到本仓库；已有的 `printer.cfg` 会保留。
-- Proxmox VE 主机：新建一个带打印机 USB 端口的 Debian LXC 容器。
-- 其他 Linux（Arch、Fedora、openSUSE、Alpine、Rocky）：使用 Docker Compose。
-- Windows：WSL2 中的 Debian，打印机 USB 端口由 usbipd-win 转发。Windows 会要求重启一次，
-  重启后再运行一次同一命令。
-- macOS 和 BSD 无法运行 Klipper 的主机程序；请使用树莓派或其他 Linux 电脑。
+- C13 主板上运行 Klipper：通过 USB 更新主板固件（写入打印机内的 microSD 卡，然后断电重启一次）。
+- 运行创想三维原厂固件，或为 C14 主板：准备好固件文件并显示 microSD 卡操作步骤；主板以 Klipper 响应后继续安装。
+- USB 上没有设备：提示需要检查的项目（电源、数据线、接口）。
 
-设置 `E3V3SE_METHOD=native|docker|lxc` 可指定安装方式。脚本：[scripts/e3v3se](scripts/e3v3se)、
-[docker/e3v3se](docker/e3v3se)。
+随后安装 Klipper（本分支）、Moonraker 和 Fluidd，刷入你所选语言的屏幕文件（约 18 分钟），并检查打印机、服务和屏幕连接。之后可在 `http://<host>/` 打开 Fluidd。
+
+再次运行同一命令即可更新。在主机上，`e3v3se update` 作用相同，`e3v3se check` 运行检查。如果更新后 Klipper 无法启动，会自动恢复到之前的版本。
+
+- Debian、Ubuntu、Raspberry Pi OS、Armbian：直接安装。已有的 Klipper（例如通过 KIAUH 安装）会切换到本仓库；已有的 `printer.cfg` 会保留。
+- Proxmox VE 主机：创建一个带打印机 USB 端口的 Debian 容器；下次运行命令时会更新该容器。
+- Windows：WSL2 中的 Debian，打印机的 USB 端口由 usbipd-win 转发。Windows 会要求重启一次，重启后再次运行该命令。
+- 其他系统（其他 Linux 发行版、macOS、BSD）不受支持。最简单的主机是装有 Raspberry Pi OS Lite 的树莓派。
+
+选项：`E3V3SE_LANG=zh`（屏幕语言）、`E3V3SE_SCREEN=skip`、`E3V3SE_FIRMWARE=skip`、`E3V3SE_NO_PRINTER=1`，例如 `curl -fsSL 24bit192khz.github.io/e3v3se|E3V3SE_LANG=zh bash`。脚本：[scripts/e3v3se](scripts/e3v3se)。
 
 ## 功能
 
@@ -148,9 +151,11 @@ filename: ~/printer_data/config/variables.cfg
 | 屏幕文件更新（`DISPLAY_FLASH`） | 在 230400 连接下刷写；阿拉伯语和俄语文件已在屏幕上检查 |
 | 原装固件 | 同一台打印机，以软件方式禁用大缓冲区 |
 | `klipper-c14.bin` | 由本源码编译；尚未刷写 |
-| 安装程序，Linux | 在无打印机的新容器中：Debian 13（Proxmox LXC）、Ubuntu 24.04、Fedora 44、openSUSE 16、Arch、Alpine 3.24、Rocky 10；已有的上游安装已成功切换 |
+| 安装程序，打印机识别 | 通过 USB 区分 Klipper 与原厂 Marlin；识别 C13 主板；没有打印机、仅充电线或端口被占用时给出明确提示 |
+| 安装程序，Proxmox | 全新 Debian 13 容器：Klipper、Moonraker、Fluidd、屏幕文件和检查；再次运行同一命令会更新同一个容器 |
+| 安装程序，固件更新 | C13 上的旧版 Klipper 固件经 USB 替换（无需取出存储卡），断电重启后生效；通过打印机内的 microSD 卡在原厂 Marlin 与 Klipper 之间来回切换 |
 | 安装程序，Windows | Windows 11 24H2 和 tiny11，全新安装且无打印机；早于 19044.2311 的 Windows 10 会被提示更新 |
-| 安装程序，BSD | FreeBSD 15.1 会给出明确提示并停止 |
+| 其他系统 | Fedora、Arch 和 Alpine 在下载任何内容之前显示“不支持”并停止 |
 
 欢迎在 issues 中反馈。
 

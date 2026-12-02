@@ -15,7 +15,7 @@ Creality Ender 3 V3 SE の純正ディスプレイを、ハードウェアを改
 
 ## インストール
 
-Linux、Raspberry Pi、Proxmox：
+Linux（Debian、Ubuntu、Raspberry Pi OS、Armbian）と Proxmox：
 
 ```sh
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
@@ -27,20 +27,32 @@ Windows 10/11（管理者として PowerShell を実行）：
 irm 24bit192khz.github.io/e3v3se/w|iex
 ```
 
-Klipper（このフォーク）、Moonraker、Fluidd をインストールし、ディスプレイの設定を追加します。
-その後、Fluidd は `http://<host>/` で開けます。
+コマンドは USB 上のプリンターを見つけ、何が動いているかを確認します：
 
-- Debian、Ubuntu、Raspberry Pi OS、Armbian：直接インストールします。既存の Klipper（KIAUH で
-  入れたものなど）はこのリポジトリに切り替わり、既存の `printer.cfg` はそのまま残ります。
-- Proxmox VE ホスト：プリンターの USB ポートを割り当てた Debian の LXC コンテナを新しく作成します。
-- その他の Linux（Arch、Fedora、openSUSE、Alpine、Rocky）：Docker Compose を使います。
-- Windows：WSL2 上の Debian を使い、プリンターの USB ポートを usbipd-win で転送します。Windows の
-  再起動を 1 回求められるので、再起動後に同じコマンドをもう一度実行してください。
-- macOS と BSD では Klipper のホストソフトウェアを動かせません。Raspberry Pi などの Linux
-  マシンを使ってください。
+- C13 ボードで Klipper が動作中：ボードのファームウェアを USB 経由で更新します（プリンター内の
+  microSD カードに書き込み、電源を 1 回入れ直します）。
+- Creality のファームウェア、または C14 ボード：ファームウェアファイルを用意し、microSD カードでの
+  手順を表示します。ボードが Klipper で応答するとインストールを続けます。
+- USB に何もない：確認すべき点（電源、データ通信対応のケーブル、ポート）を表示します。
 
-`E3V3SE_METHOD=native|docker|lxc` で方式を指定できます。スクリプト：
-[scripts/e3v3se](scripts/e3v3se)、[docker/e3v3se](docker/e3v3se)。
+続いて Klipper（このフォーク）、Moonraker、Fluidd をインストールし、選んだ言語の画面ファイルを書き込み
+（約 18 分）、プリンター、サービス、ディスプレイ通信を確認します。その後、Fluidd は
+`http://<host>/` で開けます。
+
+更新するには同じコマンドをもう一度実行します。そのマシン上では `e3v3se update` でも同じことができ、
+`e3v3se check` で確認だけを実行できます。更新後に Klipper が起動しない場合は、前のバージョンに戻します。
+
+- Debian、Ubuntu、Raspberry Pi OS、Armbian：直接インストールします。既存の Klipper（KIAUH で入れた
+  ものなど）はこのリポジトリに切り替わり、既存の `printer.cfg` はそのまま残ります。
+- Proxmox VE ホスト：プリンターの USB ポートを割り当てた Debian コンテナを作成し、次回はそれを更新します。
+- Windows：WSL2 上の Debian を使い、プリンターの USB ポートを usbipd-win で転送します。Windows の再起動を
+  1 回求められるので、再起動後にもう一度コマンドを実行してください。
+- その他のシステム（ほかの Linux ディストリビューション、macOS、BSD）には対応していません。いちばん簡単
+  なのは Raspberry Pi OS Lite を入れた Raspberry Pi です。
+
+オプション：`E3V3SE_LANG=ja`（画面の言語）、`E3V3SE_SCREEN=skip`、`E3V3SE_FIRMWARE=skip`、
+`E3V3SE_NO_PRINTER=1`。例：`curl -fsSL 24bit192khz.github.io/e3v3se|E3V3SE_LANG=ja bash`。
+スクリプト：[scripts/e3v3se](scripts/e3v3se)。
 
 ## 機能
 
@@ -159,9 +171,11 @@ filename: ~/printer_data/config/variables.cfg
 | 画面ファイルの更新（`DISPLAY_FLASH`） | 230400 通信中に書き込み。アラビア語とロシア語のファイルを実機の画面で確認 |
 | 純正ファームウェア | 同じプリンターで、大きなバッファーをソフトウェアで無効にして確認 |
 | `klipper-c14.bin` | このソースからビルド済み。まだ書き込んでいません |
-| インストーラー（Linux） | プリンターなしの新しいコンテナ：Debian 13（Proxmox LXC）、Ubuntu 24.04、Fedora 44、openSUSE 16、Arch、Alpine 3.24、Rocky 10。既存のアップストリーム版インストールの切り替えも確認 |
+| インストーラー（プリンター検出） | USB 経由で Klipper と純正 Marlin を判別し、C13 ボードを認識。プリンターなし、充電専用ケーブル、ポート使用中のときはわかりやすい案内を表示 |
+| インストーラー（Proxmox） | 新しい Debian 13 コンテナ：Klipper、Moonraker、Fluidd、画面ファイル、チェック。同じ 1 行を再実行すると同じコンテナを更新 |
+| インストーラー（ファームウェア更新） | C13 の古い Klipper ファームウェアを USB 経由で置き換え（カードの抜き差し不要）、電源を入れ直して反映。プリンター内の microSD カードで純正 Marlin と Klipper を往復 |
 | インストーラー（Windows） | Windows 11 24H2 と tiny11 の新規インストール（プリンターなし）。19044.2311 より前の Windows 10 には更新を促します |
-| インストーラー（BSD） | FreeBSD 15.1 ではわかりやすいメッセージを表示して終了します |
+| その他のシステム | Fedora、Arch、Alpine は何もダウンロードせず「サポート対象外」と表示して終了 |
 
 報告は issues へお寄せください。
 

@@ -15,7 +15,7 @@
 
 ## 설치
 
-Linux, Raspberry Pi, Proxmox:
+Linux(Debian, Ubuntu, Raspberry Pi OS, Armbian)와 Proxmox:
 
 ```sh
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
@@ -27,20 +27,32 @@ Windows 10/11(관리자 권한 PowerShell):
 irm 24bit192khz.github.io/e3v3se/w|iex
 ```
 
-Klipper(이 포크), Moonraker, Fluidd를 설치하고 디스플레이 설정을 추가합니다. 설치 후 Fluidd는
-`http://<host>/`에서 열 수 있습니다.
+명령이 USB에서 프린터를 찾고 무엇이 실행 중인지 확인합니다:
+
+- C13 보드에서 Klipper 실행 중: 보드 펌웨어를 USB로 업데이트합니다(프린터 안의 microSD 카드에 기록한
+  뒤 전원을 한 번 껐다 켭니다).
+- Creality 펌웨어이거나 C14 보드: 펌웨어 파일을 준비하고 microSD 카드 단계를 보여 줍니다. 보드가
+  Klipper로 응답하면 설치를 계속합니다.
+- USB에 아무것도 없음: 확인할 점(전원, 데이터 케이블, 포트)을 알려 줍니다.
+
+그다음 Klipper(이 포크), Moonraker, Fluidd를 설치하고, 선택한 언어의 화면 파일을 기록하고(약 18분),
+프린터, 서비스, 디스플레이 통신을 확인합니다. 이후 Fluidd는 `http://<host>/`에서 열 수 있습니다.
+
+업데이트하려면 같은 명령을 다시 실행하세요. 해당 컴퓨터에서는 `e3v3se update`도 같은 일을 하고,
+`e3v3se check`는 확인만 실행합니다. 업데이트 후 Klipper가 시작되지 않으면 이전 버전으로 되돌립니다.
 
 - Debian, Ubuntu, Raspberry Pi OS, Armbian: 직접 설치합니다. 기존 Klipper 설치(예: KIAUH로 설치한
   경우)는 이 저장소로 전환되고, 기존 `printer.cfg`는 그대로 유지됩니다.
-- Proxmox VE 호스트: 프린터 USB 포트를 연결한 새 Debian LXC 컨테이너를 만듭니다.
-- 그 밖의 Linux(Arch, Fedora, openSUSE, Alpine, Rocky): Docker Compose를 사용합니다.
+- Proxmox VE 호스트: 프린터 USB 포트를 연결한 Debian 컨테이너를 만들고, 다음 실행 때는 그 컨테이너를
+  업데이트합니다.
 - Windows: WSL2의 Debian을 사용하고, 프린터 USB 포트는 usbipd-win으로 전달합니다. Windows가 한 번
-  재시작을 요구하므로 재시작한 뒤 같은 명령을 다시 실행하세요.
-- macOS와 BSD에서는 Klipper 호스트 소프트웨어를 실행할 수 없습니다. Raspberry Pi나 다른 Linux
-  컴퓨터를 사용하세요.
+  재시작을 요구하므로 재시작한 뒤 명령을 다시 실행하세요.
+- 그 밖의 시스템(다른 Linux 배포판, macOS, BSD)은 지원하지 않습니다. 가장 간단한 방법은 Raspberry Pi
+  OS Lite를 설치한 Raspberry Pi입니다.
 
-`E3V3SE_METHOD=native|docker|lxc`로 설치 방식을 지정할 수 있습니다. 스크립트:
-[scripts/e3v3se](scripts/e3v3se), [docker/e3v3se](docker/e3v3se).
+옵션: `E3V3SE_LANG=ko`(화면 언어), `E3V3SE_SCREEN=skip`, `E3V3SE_FIRMWARE=skip`,
+`E3V3SE_NO_PRINTER=1`. 예: `curl -fsSL 24bit192khz.github.io/e3v3se|E3V3SE_LANG=ko bash`.
+스크립트: [scripts/e3v3se](scripts/e3v3se).
 
 ## 기능
 
@@ -155,9 +167,11 @@ filename: ~/printer_data/config/variables.cfg
 | 화면 파일 업데이트(`DISPLAY_FLASH`) | 230400 통신 중에 기록함. 아랍어와 러시아어 파일을 실제 화면에서 확인 |
 | 순정 펌웨어 | 같은 프린터에서 큰 버퍼를 소프트웨어로 끄고 확인 |
 | `klipper-c14.bin` | 이 소스에서 빌드함. 아직 기록하지 않음 |
-| 설치 프로그램, Linux | 프린터 없이 새 컨테이너에서: Debian 13(Proxmox LXC), Ubuntu 24.04, Fedora 44, openSUSE 16, Arch, Alpine 3.24, Rocky 10. 기존 업스트림 설치의 전환도 확인 |
+| 설치 프로그램, 프린터 감지 | USB로 Klipper와 순정 Marlin을 구분하고 C13 보드를 인식. 프린터가 없거나 충전 전용 케이블이거나 포트가 사용 중이면 분명한 안내를 표시 |
+| 설치 프로그램, Proxmox | 새 Debian 13 컨테이너: Klipper, Moonraker, Fluidd, 화면 파일, 점검. 같은 한 줄을 다시 실행하면 같은 컨테이너를 업데이트 |
+| 설치 프로그램, 펌웨어 업데이트 | C13의 오래된 Klipper 펌웨어를 USB로 교체(카드 분리 없이), 전원을 껐다 켠 뒤 적용. 프린터 안의 microSD 카드로 순정 Marlin과 Klipper 사이를 왕복 |
 | 설치 프로그램, Windows | Windows 11 24H2와 tiny11, 프린터 없는 새 설치. 빌드 19044.2311 이전의 Windows 10에는 업데이트를 안내 |
-| 설치 프로그램, BSD | FreeBSD 15.1에서는 명확한 메시지를 보여 주고 멈춤 |
+| 기타 시스템 | Fedora, Arch, Alpine은 아무것도 내려받기 전에 "지원하지 않음" 메시지를 보여 주고 멈춤 |
 
 문제나 의견은 issues에 남겨 주세요.
 

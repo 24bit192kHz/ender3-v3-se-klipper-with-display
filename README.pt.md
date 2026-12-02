@@ -15,7 +15,7 @@ Site: [24bit192khz.github.io/ender3-v3-se-klipper-with-display](https://24bit192
 
 ## Instalação
 
-Linux, Raspberry Pi, Proxmox:
+Linux (Debian, Ubuntu, Raspberry Pi OS, Armbian) e Proxmox:
 
 ```sh
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
@@ -27,20 +27,34 @@ Windows 10/11 (PowerShell como administrador):
 irm 24bit192khz.github.io/e3v3se/w|iex
 ```
 
-O comando instala o Klipper (este fork), o Moonraker e o Fluidd e adiciona a configuração do ecrã.
-Depois, o Fluidd fica em `http://<host>/`.
+O comando encontra a impressora no USB e verifica o que está a executar:
+
+- Klipper numa placa C13: o firmware da placa é atualizado por USB (escrito no cartão microSD da
+  impressora, seguido de um desligar e ligar).
+- Firmware da Creality, ou placa C14: o ficheiro do firmware é preparado e são mostrados os passos com o
+  cartão microSD; a instalação continua quando a placa responder com Klipper.
+- Nada no USB: indica o que verificar (alimentação, cabo de dados, porta).
+
+Depois instala o Klipper (este fork), o Moonraker e o Fluidd, grava o ficheiro do ecrã no seu idioma
+(cerca de 18 minutos) e verifica a impressora, os serviços e a ligação ao ecrã. Depois, o Fluidd fica em
+`http://<host>/`.
+
+Para atualizar, execute o mesmo comando novamente. No próprio computador, `e3v3se update` faz o mesmo e
+`e3v3se check` executa as verificações. Se o Klipper não arrancar depois de uma atualização, a versão
+anterior é reposta.
 
 - Debian, Ubuntu, Raspberry Pi OS, Armbian: instalação direta. Uma instalação existente do Klipper (por
   exemplo, do KIAUH) passa a usar este repositório; o `printer.cfg` existente é mantido.
-- Servidor Proxmox VE: um novo contentor LXC Debian com a porta USB da impressora.
-- Outros Linux (Arch, Fedora, openSUSE, Alpine, Rocky): Docker Compose.
+- Servidor Proxmox VE: um contentor Debian com a porta USB da impressora; o comando atualiza-o da
+  próxima vez.
 - Windows: WSL2 com Debian; o usbipd-win reencaminha a porta USB da impressora. O Windows pede um
-  reinício; depois, execute o mesmo comando novamente.
-- O macOS e os BSD não conseguem executar o software anfitrião do Klipper; use um Raspberry Pi ou outro
-  computador com Linux.
+  reinício; depois, execute o comando novamente.
+- Outros sistemas (outras distribuições Linux, macOS, BSD) não são suportados. Um Raspberry Pi com
+  Raspberry Pi OS Lite é o anfitrião mais simples.
 
-Defina `E3V3SE_METHOD=native|docker|lxc` para escolher o método. Scripts:
-[scripts/e3v3se](scripts/e3v3se), [docker/e3v3se](docker/e3v3se).
+Opções: `E3V3SE_LANG=pt` (idioma do ecrã), `E3V3SE_SCREEN=skip`, `E3V3SE_FIRMWARE=skip`,
+`E3V3SE_NO_PRINTER=1`, por exemplo `curl -fsSL 24bit192khz.github.io/e3v3se|E3V3SE_LANG=pt bash`.
+Scripts: [scripts/e3v3se](scripts/e3v3se).
 
 ## Funcionalidades
 
@@ -161,9 +175,11 @@ os comandos de movimento.
 | Atualização do ficheiro do ecrã (`DISPLAY_FLASH`) | Gravado com a ligação a 230400; ficheiros em árabe e russo verificados no ecrã |
 | Firmware original | A mesma impressora com o buffer grande desativado por software |
 | `klipper-c14.bin` | Compilado a partir deste código; ainda não gravado |
-| Instalador, Linux | Contentores novos sem impressora: Debian 13 (LXC do Proxmox), Ubuntu 24.04, Fedora 44, openSUSE 16, Arch, Alpine 3.24, Rocky 10; uma instalação existente do projeto original foi mudada |
+| Instalador, deteção da impressora | Klipper e o Marlin de fábrica distinguidos por USB; placa C13 reconhecida; sem impressora, com um cabo só de carga ou com a porta ocupada surge um aviso claro |
+| Instalador, Proxmox | Contentor Debian 13 novo: Klipper, Moonraker, Fluidd, ficheiro do ecrã e verificações; voltar a correr a linha atualizou o mesmo contentor |
+| Instalador, atualização do firmware | Firmware Klipper antigo de uma C13 substituído por USB (sem retirar o cartão) depois de desligar e ligar; do Marlin de fábrica para Klipper e de volta pelo cartão microSD da impressora |
 | Instalador, Windows | Windows 11 24H2 e tiny11, instalações novas sem impressora; ao Windows 10 anterior à compilação 19044.2311 é pedida uma atualização |
-| Instalador, BSD | O FreeBSD 15.1 para com uma mensagem clara |
+| Outros sistemas | Fedora, Arch e Alpine param com «não suportado» antes de transferir o que quer que seja |
 
 O feedback é bem-vindo nas issues.
 

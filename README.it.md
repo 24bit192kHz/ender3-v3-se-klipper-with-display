@@ -15,7 +15,7 @@ Sito: [24bit192khz.github.io/ender3-v3-se-klipper-with-display](https://24bit192
 
 ## Installazione
 
-Linux, Raspberry Pi, Proxmox:
+Linux (Debian, Ubuntu, Raspberry Pi OS, Armbian) e Proxmox:
 
 ```sh
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
@@ -27,20 +27,34 @@ Windows 10/11 (PowerShell come amministratore):
 irm 24bit192khz.github.io/e3v3se/w|iex
 ```
 
-Il comando installa Klipper (questo fork), Moonraker e Fluidd e aggiunge la configurazione del display.
-Fluidd è poi raggiungibile su `http://<host>/`.
+Il comando trova la stampante sull'USB e verifica cosa esegue:
+
+- Klipper su una scheda C13: il firmware della scheda viene aggiornato via USB (scritto sulla scheda
+  microSD nella stampante, poi un ciclo di spegnimento e accensione).
+- Firmware Creality, o scheda C14: il file del firmware viene preparato e vengono mostrati i passaggi
+  con la scheda microSD; l'installazione prosegue quando la scheda risponde con Klipper.
+- Niente sull'USB: indica cosa controllare (alimentazione, cavo dati, porta).
+
+Poi installa Klipper (questo fork), Moonraker e Fluidd, flasha il file del display nella tua lingua
+(circa 18 minuti) e controlla stampante, servizi e collegamento con il display. Fluidd è poi
+raggiungibile su `http://<host>/`.
+
+Per aggiornare, esegui di nuovo lo stesso comando. Sulla macchina stessa `e3v3se update` fa lo stesso e
+`e3v3se check` esegue i controlli. Se Klipper non si avvia dopo un aggiornamento, viene ripristinata la
+versione precedente.
 
 - Debian, Ubuntu, Raspberry Pi OS, Armbian: installazione diretta. Un'installazione di Klipper esistente
   (ad esempio da KIAUH) viene spostata su questo repository; il `printer.cfg` esistente viene mantenuto.
-- Host Proxmox VE: un nuovo container LXC Debian con la porta USB della stampante.
-- Altri Linux (Arch, Fedora, openSUSE, Alpine, Rocky): Docker Compose.
+- Host Proxmox VE: un container Debian con la porta USB della stampante; il comando lo aggiorna la volta
+  successiva.
 - Windows: WSL2 con Debian; usbipd-win inoltra la porta USB della stampante. Windows chiede un riavvio;
-  dopo il riavvio esegui di nuovo lo stesso comando.
-- macOS e i BSD non possono eseguire il software host di Klipper; usa un Raspberry Pi o un altro
-  computer Linux.
+  dopo il riavvio esegui di nuovo il comando.
+- Gli altri sistemi (altre distribuzioni Linux, macOS, BSD) non sono supportati. Un Raspberry Pi con
+  Raspberry Pi OS Lite è la soluzione più semplice.
 
-Con `E3V3SE_METHOD=native|docker|lxc` si sceglie il metodo. Script:
-[scripts/e3v3se](scripts/e3v3se), [docker/e3v3se](docker/e3v3se).
+Opzioni: `E3V3SE_LANG=it` (lingua del display), `E3V3SE_SCREEN=skip`, `E3V3SE_FIRMWARE=skip`,
+`E3V3SE_NO_PRINTER=1`, ad esempio `curl -fsSL 24bit192khz.github.io/e3v3se|E3V3SE_LANG=it bash`.
+Script: [scripts/e3v3se](scripts/e3v3se).
 
 ## Funzionalità
 
@@ -162,9 +176,11 @@ interferire con i comandi di movimento.
 | Aggiornamento del file del display (`DISPLAY_FLASH`) | Flashato con il collegamento a 230400; file arabo e russo verificati sul display |
 | Firmware originale | Stessa stampante con il buffer grande disattivato via software |
 | `klipper-c14.bin` | Compilato da questi sorgenti; non ancora flashato |
-| Installer, Linux | Container nuovi senza stampante: Debian 13 (LXC Proxmox), Ubuntu 24.04, Fedora 44, openSUSE 16, Arch, Alpine 3.24, Rocky 10; un'installazione esistente del progetto originale è stata spostata |
+| Installer, rilevamento della stampante | Klipper e il Marlin di fabbrica distinti via USB; scheda C13 riconosciuta; senza stampante, con un cavo solo di ricarica o con la porta occupata compare un avviso chiaro |
+| Installer, Proxmox | Container Debian 13 nuovo: Klipper, Moonraker, Fluidd, file dello schermo, controlli; rieseguire la riga ha aggiornato lo stesso container |
+| Installer, aggiornamento del firmware | Vecchio firmware Klipper di una C13 sostituito via USB (senza estrarre la scheda) dopo spegnimento e riaccensione; dal Marlin di fabbrica a Klipper e ritorno tramite la microSD della stampante |
 | Installer, Windows | Windows 11 24H2 e tiny11, installazioni nuove senza stampante; a Windows 10 precedente alla build 19044.2311 viene chiesto di aggiornarsi |
-| Installer, BSD | FreeBSD 15.1 si ferma con un messaggio chiaro |
+| Altri sistemi | Fedora, Arch e Alpine si fermano con «non supportato» prima di scaricare qualsiasi cosa |
 
 Le segnalazioni sono benvenute nelle issue.
 

@@ -14,7 +14,7 @@ Website: [24bit192khz.github.io/ender3-v3-se-klipper-with-display](https://24bit
 
 ## Install
 
-Linux, Raspberry Pi, Proxmox:
+Linux (Debian, Ubuntu, Raspberry Pi OS, Armbian) and Proxmox:
 
 ```sh
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
@@ -26,19 +26,33 @@ Windows 10/11 (PowerShell as administrator):
 irm 24bit192khz.github.io/e3v3se/w|iex
 ```
 
-This installs Klipper (this fork), Moonraker and Fluidd and adds the display configuration. Fluidd is
-then at `http://<host>/`.
+The command finds the printer on USB and checks what it runs:
+
+- Klipper on a C13 board: the board firmware is updated over USB (written to the printer's own
+  microSD card, then a power cycle).
+- Creality's firmware, or a C14 board: the firmware file is prepared and the microSD card steps are
+  shown; the install continues once the board answers with Klipper.
+- Nothing on USB: it tells you what to check (power, data cable, port).
+
+Then it installs Klipper (this fork), Moonraker and Fluidd, flashes the screen file in your language
+(about 18 minutes) and checks the printer, the services and the screen link. Fluidd is then at
+`http://<host>/`.
+
+Run the same command again to update. On the machine itself, `e3v3se update` does the same and
+`e3v3se check` runs the checks. If Klipper does not start after an update, the previous version is
+restored.
 
 - Debian, Ubuntu, Raspberry Pi OS, Armbian: installed directly. An existing Klipper install (for example
   from KIAUH) is switched to this repository; an existing `printer.cfg` is kept.
-- Proxmox VE host: a new Debian LXC container with the printer's USB port.
-- Other Linux (Arch, Fedora, openSUSE, Alpine, Rocky): Docker Compose.
+- Proxmox VE host: a Debian container with the printer's USB port; the command updates it next time.
 - Windows: WSL2 with Debian, the printer's USB port forwarded by usbipd-win. Windows asks for one
   restart; run the command again afterwards.
-- macOS and the BSDs cannot run Klipper's host software; use a Raspberry Pi or another Linux machine.
+- Other systems (other Linux distributions, macOS, BSD) are not supported. A Raspberry Pi with
+  Raspberry Pi OS Lite is the simplest host.
 
-Set `E3V3SE_METHOD=native|docker|lxc` to choose the method. Scripts: [scripts/e3v3se](scripts/e3v3se),
-[docker/e3v3se](docker/e3v3se).
+Options: `E3V3SE_LANG=de` (screen language), `E3V3SE_SCREEN=skip`, `E3V3SE_FIRMWARE=skip`,
+`E3V3SE_NO_PRINTER=1`, for example `curl -fsSL 24bit192khz.github.io/e3v3se|E3V3SE_LANG=de bash`.
+Scripts: [scripts/e3v3se](scripts/e3v3se).
 
 ## Features
 
@@ -153,9 +167,11 @@ traffic is limited to 40 bytes per 10 ms so it does not compete with motion comm
 | Screen file update (`DISPLAY_FLASH`) | Flashed while the link was at 230400; Arabic and Russian files checked on the panel |
 | Stock firmware | Same printer with the large buffer disabled in software |
 | `klipper-c14.bin` | Built from this source; not yet flashed |
-| Installer, Linux | Fresh containers without printer: Debian 13 (Proxmox LXC), Ubuntu 24.04, Fedora 44, openSUSE 16, Arch, Alpine 3.24, Rocky 10; an existing upstream install was switched |
+| Installer, printer detection | Klipper and stock Marlin told apart over USB; C13 recognised; no printer, wrong cable and busy port give a clear hint |
+| Installer, Proxmox | Fresh Debian 13 container: Klipper, Moonraker, Fluidd, screen file, checks; running the line again updated the same container |
+| Installer, firmware update | Old Klipper firmware on a C13 replaced over USB (no card removal) after a power cycle; stock Marlin to Klipper and back through the printer's own microSD card |
 | Installer, Windows | Windows 11 24H2 and tiny11, fresh installs without printer; Windows 10 before build 19044.2311 is asked to update |
-| Installer, BSD | FreeBSD 15.1 stops with a clear message |
+| Other systems | Fedora, Arch and Alpine stop with a "not supported" message before downloading anything |
 
 Reports are welcome in the issues.
 

@@ -15,7 +15,7 @@ Website: [24bit192khz.github.io/ender3-v3-se-klipper-with-display](https://24bit
 
 ## Installation
 
-Linux, Raspberry Pi, Proxmox:
+Linux (Debian, Ubuntu, Raspberry Pi OS, Armbian) und Proxmox:
 
 ```sh
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
@@ -27,20 +27,36 @@ Windows 10/11 (PowerShell als Administrator):
 irm 24bit192khz.github.io/e3v3se/w|iex
 ```
 
-Damit werden Klipper (dieser Fork), Moonraker und Fluidd installiert und die Displaykonfiguration
-ergänzt. Fluidd ist danach unter `http://<host>/` erreichbar.
+Der Befehl sucht den Drucker am USB-Anschluss und prüft, was darauf läuft:
+
+- Klipper auf einer C13-Platine: Die Firmware wird über USB aktualisiert (auf die microSD-Karte im
+  Drucker geschrieben, dann einmal aus- und einschalten).
+- Creality-Firmware oder eine C14-Platine: Die Firmware-Datei wird bereitgestellt und die Schritte mit
+  der microSD-Karte werden angezeigt; die Installation läuft weiter, sobald die Platine mit Klipper
+  antwortet.
+- Nichts am USB: Es wird angezeigt, was zu prüfen ist (Strom, Datenkabel, Anschluss).
+
+Danach werden Klipper (dieser Fork), Moonraker und Fluidd installiert, die Displaydatei in Ihrer
+Sprache geflasht (etwa 18 Minuten) und Drucker, Dienste und Displayverbindung geprüft. Fluidd ist dann
+unter `http://<host>/` erreichbar.
+
+Zum Aktualisieren denselben Befehl erneut ausführen. Auf dem Rechner selbst macht `e3v3se update`
+dasselbe, `e3v3se check` führt die Prüfungen aus. Startet Klipper nach einem Update nicht, wird die
+vorherige Version wiederhergestellt.
 
 - Debian, Ubuntu, Raspberry Pi OS, Armbian: direkte Installation. Eine vorhandene Klipper-Installation
-  (zum Beispiel aus KIAUH) wird auf dieses Repository umgestellt; eine vorhandene `printer.cfg` bleibt.
-- Proxmox-VE-Host: ein neuer Debian-LXC-Container mit dem USB-Anschluss des Druckers.
-- Andere Linux-Systeme (Arch, Fedora, openSUSE, Alpine, Rocky): Docker Compose.
+  (zum Beispiel aus KIAUH) wird auf dieses Repository umgestellt; eine vorhandene `printer.cfg` bleibt
+  erhalten.
+- Proxmox-VE-Host: ein Debian-Container mit dem USB-Anschluss des Druckers; der Befehl aktualisiert ihn
+  beim nächsten Mal.
 - Windows: WSL2 mit Debian, der USB-Anschluss des Druckers wird mit usbipd-win weitergereicht. Windows
-  verlangt einen Neustart; danach denselben Befehl noch einmal ausführen.
-- macOS und die BSDs können die Host-Software von Klipper nicht ausführen; nutze einen Raspberry Pi
-  oder einen anderen Linux-Rechner.
+  verlangt einen Neustart; danach den Befehl erneut ausführen.
+- Andere Systeme (andere Linux-Distributionen, macOS, BSD) werden nicht unterstützt. Ein Raspberry Pi
+  mit Raspberry Pi OS Lite ist der einfachste Host.
 
-Mit `E3V3SE_METHOD=native|docker|lxc` lässt sich die Methode festlegen. Skripte:
-[scripts/e3v3se](scripts/e3v3se), [docker/e3v3se](docker/e3v3se).
+Optionen: `E3V3SE_LANG=de` (Displaysprache), `E3V3SE_SCREEN=skip`, `E3V3SE_FIRMWARE=skip`,
+`E3V3SE_NO_PRINTER=1`, zum Beispiel `curl -fsSL 24bit192khz.github.io/e3v3se|E3V3SE_LANG=de bash`.
+Skripte: [scripts/e3v3se](scripts/e3v3se).
 
 ## Funktionen
 
@@ -159,9 +175,11 @@ Drucks ist der Displayverkehr auf 40 Byte pro 10 ms begrenzt, damit er Bewegungs
 | Aktualisierung der Displaydatei (`DISPLAY_FLASH`) | Bei 230400 Baud geflasht; arabische und russische Datei am Display geprüft |
 | Original-Firmware | Derselbe Drucker mit per Software abgeschaltetem großen Puffer |
 | `klipper-c14.bin` | Aus diesem Quellcode gebaut; noch nicht geflasht |
-| Installer, Linux | Frische Container ohne Drucker: Debian 13 (Proxmox LXC), Ubuntu 24.04, Fedora 44, openSUSE 16, Arch, Alpine 3.24, Rocky 10; eine vorhandene Upstream-Installation wurde umgestellt |
+| Installer, Druckererkennung | Klipper und originale Marlin-Firmware werden über USB unterschieden; C13 erkannt; kein Drucker, reines Ladekabel und belegter Port ergeben einen klaren Hinweis |
+| Installer, Proxmox | Frischer Debian-13-Container: Klipper, Moonraker, Fluidd, Bildschirmdatei, Prüfungen; erneutes Ausführen der Zeile aktualisierte denselben Container |
+| Installer, Firmware-Update | Alte Klipper-Firmware auf einem C13 über USB ersetzt (ohne Karte herauszunehmen), nach Aus- und Einschalten; originale Marlin zu Klipper und zurück über die microSD-Karte im Drucker |
 | Installer, Windows | Windows 11 24H2 und tiny11, Neuinstallationen ohne Drucker; Windows 10 vor Build 19044.2311 wird zum Update aufgefordert |
-| Installer, BSD | FreeBSD 15.1 bricht mit einer klaren Meldung ab |
+| Andere Systeme | Fedora, Arch und Alpine brechen mit „nicht unterstützt“ ab, bevor etwas heruntergeladen wird |
 
 Rückmeldungen sind in den Issues willkommen.
 

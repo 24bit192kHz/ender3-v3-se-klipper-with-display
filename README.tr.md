@@ -15,7 +15,7 @@ Web sitesi: [24bit192khz.github.io/ender3-v3-se-klipper-with-display](https://24
 
 ## Kurulum
 
-Linux, Raspberry Pi, Proxmox:
+Linux (Debian, Ubuntu, Raspberry Pi OS, Armbian) ve Proxmox:
 
 ```sh
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
@@ -27,20 +27,34 @@ Windows 10/11 (yönetici olarak PowerShell):
 irm 24bit192khz.github.io/e3v3se/w|iex
 ```
 
-Komut Klipper'ı (bu çatal), Moonraker'ı ve Fluidd'i kurar ve ekran yapılandırmasını ekler. Ardından
-Fluidd `http://<host>/` adresinde açılır.
+Komut yazıcıyı USB'de bulur ve üzerinde ne çalıştığını kontrol eder:
+
+- C13 kartta Klipper: kart yazılımı USB üzerinden güncellenir (yazıcının içindeki microSD karta
+  yazılır, ardından yazıcı bir kez kapatılıp açılır).
+- Creality yazılımı veya C14 kart: yazılım dosyası hazırlanır ve microSD kart adımları gösterilir; kart
+  Klipper ile yanıt verdiğinde kurulum devam eder.
+- USB'de hiçbir şey yok: neyin kontrol edileceğini söyler (güç, veri kablosu, bağlantı noktası).
+
+Ardından Klipper'ı (bu çatal), Moonraker'ı ve Fluidd'i kurar, ekran dosyasını seçtiğiniz dilde yükler
+(yaklaşık 18 dakika) ve yazıcıyı, servisleri ve ekran bağlantısını kontrol eder. Fluidd daha sonra
+`http://<host>/` adresinde açılır.
+
+Güncellemek için aynı komutu tekrar çalıştırın. Bilgisayarın kendisinde `e3v3se update` aynı işi yapar,
+`e3v3se check` kontrolleri çalıştırır. Bir güncellemeden sonra Klipper başlamazsa önceki sürüm geri
+yüklenir.
 
 - Debian, Ubuntu, Raspberry Pi OS, Armbian: doğrudan kurulum. Mevcut bir Klipper kurulumu (örneğin
   KIAUH ile kurulmuş) bu depoya geçirilir; mevcut `printer.cfg` korunur.
-- Proxmox VE sunucusu: yazıcının USB bağlantı noktasıyla yeni bir Debian LXC kapsayıcısı.
-- Diğer Linux dağıtımları (Arch, Fedora, openSUSE, Alpine, Rocky): Docker Compose.
+- Proxmox VE sunucusu: yazıcının USB bağlantı noktasıyla bir Debian kapsayıcısı; komut bir sonraki
+  sefer onu günceller.
 - Windows: Debian ile WSL2; yazıcının USB bağlantı noktası usbipd-win ile aktarılır. Windows bir kez
-  yeniden başlatma ister; ardından aynı komutu tekrar çalıştırın.
-- macOS ve BSD sistemleri Klipper'ın ana bilgisayar yazılımını çalıştıramaz; bir Raspberry Pi veya
-  başka bir Linux bilgisayar kullanın.
+  yeniden başlatma ister; ardından komutu tekrar çalıştırın.
+- Diğer sistemler (diğer Linux dağıtımları, macOS, BSD) desteklenmez. En basit seçenek Raspberry Pi OS
+  Lite yüklü bir Raspberry Pi'dir.
 
-Yöntemi seçmek için `E3V3SE_METHOD=native|docker|lxc` ayarlayın. Betikler:
-[scripts/e3v3se](scripts/e3v3se), [docker/e3v3se](docker/e3v3se).
+Seçenekler: `E3V3SE_LANG=tr` (ekran dili), `E3V3SE_SCREEN=skip`, `E3V3SE_FIRMWARE=skip`,
+`E3V3SE_NO_PRINTER=1`, örneğin `curl -fsSL 24bit192khz.github.io/e3v3se|E3V3SE_LANG=tr bash`.
+Betikler: [scripts/e3v3se](scripts/e3v3se).
 
 ## Özellikler
 
@@ -158,9 +172,11 @@ trafiği, hareket komutlarıyla çakışmaması için 10 ms'de 40 baytla sınır
 | Ekran dosyası güncelleme (`DISPLAY_FLASH`) | Bağlantı 230400'deyken yüklendi; Arapça ve Rusça dosyalar ekranda kontrol edildi |
 | Orijinal yazılım | Aynı yazıcı, büyük arabellek yazılımla kapatılmış |
 | `klipper-c14.bin` | Bu kaynaktan derlendi; henüz yüklenmedi |
-| Kurulum, Linux | Yazıcısız yeni kapsayıcılar: Debian 13 (Proxmox LXC), Ubuntu 24.04, Fedora 44, openSUSE 16, Arch, Alpine 3.24, Rocky 10; mevcut bir üst akış (upstream) kurulumu geçirildi |
+| Kurulum, yazıcı algılama | Klipper ile fabrika Marlin USB üzerinden ayırt edilir; C13 kartı tanınır; yazıcı yoksa, yalnızca şarj kablosu varsa veya port meşgulse açık bir ipucu verilir |
+| Kurulum, Proxmox | Yeni Debian 13 kapsayıcı: Klipper, Moonraker, Fluidd, ekran dosyası, kontroller; aynı satırı yeniden çalıştırmak aynı kapsayıcıyı güncelledi |
+| Kurulum, ürün yazılımı güncellemesi | C13 üzerindeki eski Klipper yazılımı USB ile değiştirildi (kart çıkarılmadan), kapatıp açtıktan sonra; yazıcının kendi microSD kartıyla fabrika Marlin'den Klipper'a ve geri |
 | Kurulum, Windows | Windows 11 24H2 ve tiny11, yazıcısız temiz kurulumlar; 19044.2311 sürümünden eski Windows 10 sürümleri için güncelleme istenir |
-| Kurulum, BSD | FreeBSD 15.1 açık bir mesajla durur |
+| Diğer sistemler | Fedora, Arch ve Alpine hiçbir şey indirmeden "desteklenmiyor" mesajıyla durur |
 
 Geri bildirimlerinizi issues bölümüne bekliyoruz.
 
