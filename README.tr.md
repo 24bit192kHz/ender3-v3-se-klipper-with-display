@@ -146,6 +146,14 @@ Komutlar: `DISPLAY_LANGUAGE LANG=en|<dil kodu>|ask`, `DISPLAY_FLASH FILE=`,
 `DISPLAY_SHOW PAGE=` (tuşa basmadan bir sayfa çizer), `DISPLAY_TX` (bağlantı istatistikleri),
 `DISPLAY_REDRAW`.
 
+Baskı makroları (`e3v3se-macros.cfg`, kurulum ekler). Dilimleyicide başlangıç G-code'u:
+
+```
+PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperature_initial_layer]
+```
+
+Bitiş G-code'u: `PRINT_END`. `PRINT_START`, Creality yazılımı gibi Z ofsetini PRTouch sensörüyle ölçer (`variable_auto_z_offset: 0` bunu kapatır), eksenleri sıfırlar, ısıtır, baskı alanının tabla ağını ölçer ve yanına temizleme çizgisi çeker; dilimleyicide nesne etiketlemeyi (label objects) açın. Ayrıca `LOAD_FILAMENT`, `UNLOAD_FILAMENT`, `M600`, `PID_EXTRUDER`, `PID_BED`; `PAUSE`, `RESUME` ve `CANCEL_PRINT` Fluidd'in istemci makrolarından gelir.
+
 ## Performans
 
 İstekten sayfanın tamamen çizilmesine kadar geçen ortanca süre, ekran üzerinde ölçüldü (C13 kart, bu

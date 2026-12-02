@@ -126,6 +126,14 @@ filename: ~/printer_data/config/variables.cfg
 命令：`DISPLAY_LANGUAGE LANG=en|<语言代码>|ask`、`DISPLAY_FLASH FILE=`、
 `DISPLAY_SHOW PAGE=`（不按键即可绘制页面）、`DISPLAY_TX`（连接统计）、`DISPLAY_REDRAW`。
 
+打印宏（`e3v3se-macros.cfg`，由安装程序添加）。切片软件起始 G-code：
+
+```
+PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperature_initial_layer]
+```
+
+结束 G-code：`PRINT_END`。`PRINT_START` 会像 Creality 固件一样用 PRTouch 传感器测量 Z 偏移（`variable_auto_z_offset: 0` 可关闭），然后归零、加热、对打印区域测量网床并在旁边挤出清洁线；请在切片软件中开启对象标签。另有 `LOAD_FILAMENT`、`UNLOAD_FILAMENT`、`M600`、`PID_EXTRUDER`、`PID_BED`；`PAUSE`、`RESUME` 和 `CANCEL_PRINT` 来自 Fluidd 的客户端宏。
+
 ## 性能
 
 从请求到页面绘制完成的中位时间，在屏幕上实测（C13 主板、本固件、230400 波特率、自定义屏幕文件）：

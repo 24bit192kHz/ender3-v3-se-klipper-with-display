@@ -149,6 +149,14 @@ Befehle: `DISPLAY_LANGUAGE LANG=en|<Sprachcode>|ask`, `DISPLAY_FLASH FILE=`,
 `DISPLAY_SHOW PAGE=` (eine Seite ohne Tastendruck zeichnen), `DISPLAY_TX` (Verbindungsstatistik),
 `DISPLAY_REDRAW`.
 
+Druckmakros (`e3v3se-macros.cfg`, vom Installer hinzugefügt). Start-G-Code im Slicer:
+
+```
+PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperature_initial_layer]
+```
+
+End-G-Code: `PRINT_END`. `PRINT_START` misst den Z-Offset mit dem PRTouch-Sensor wie Creality's Firmware (`variable_auto_z_offset: 0` schaltet das ab), referenziert, heizt, tastet ein Bettnetz des Druckbereichs ab und zieht daneben eine Reinigungslinie; im Slicer die Objektbeschriftung (Label objects) einschalten. Dazu `LOAD_FILAMENT`, `UNLOAD_FILAMENT`, `M600`, `PID_EXTRUDER`, `PID_BED`; `PAUSE`, `RESUME` und `CANCEL_PRINT` kommen aus den Client-Makros von Fluidd.
+
 ## Leistung
 
 Medianzeit von der Anfrage bis zur fertig gezeichneten Seite, am Display gemessen (C13-Mainboard,

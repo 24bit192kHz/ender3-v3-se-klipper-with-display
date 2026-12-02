@@ -149,6 +149,14 @@ Comandi: `DISPLAY_LANGUAGE LANG=en|<codice lingua>|ask`, `DISPLAY_FLASH FILE=`,
 `DISPLAY_SHOW PAGE=` (disegna una pagina senza premere tasti), `DISPLAY_TX` (statistiche del
 collegamento), `DISPLAY_REDRAW`.
 
+Macro di stampa (`e3v3se-macros.cfg`, aggiunte dall'installer). G-code iniziale nello slicer:
+
+```
+PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperature_initial_layer]
+```
+
+G-code finale: `PRINT_END`. `PRINT_START` misura l'offset Z con il sensore PRTouch come il firmware Creality (`variable_auto_z_offset: 0` lo disattiva), fa l'homing, scalda, rileva la mesh del piano nell'area di stampa e spurga accanto; attiva l'etichettatura degli oggetti (label objects) nello slicer. Anche `LOAD_FILAMENT`, `UNLOAD_FILAMENT`, `M600`, `PID_EXTRUDER`, `PID_BED`; `PAUSE`, `RESUME` e `CANCEL_PRINT` vengono dalle macro client di Fluidd.
+
 ## Prestazioni
 
 Tempo mediano dalla richiesta alla pagina completamente disegnata, misurato sul display (scheda C13,

@@ -148,6 +148,14 @@ Comandos: `DISPLAY_LANGUAGE LANG=en|<código do idioma>|ask`, `DISPLAY_FLASH FIL
 `DISPLAY_SHOW PAGE=` (desenha uma página sem premir teclas), `DISPLAY_TX` (estatísticas da ligação),
 `DISPLAY_REDRAW`.
 
+Macros de impressão (`e3v3se-macros.cfg`, adicionadas pelo instalador). G-code inicial no fatiador:
+
+```
+PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperature_initial_layer]
+```
+
+G-code final: `PRINT_END`. `PRINT_START` mede o desvio Z com o sensor PRTouch como o firmware da Creality (`variable_auto_z_offset: 0` desliga isso), faz o home, aquece, mede a malha da mesa na área de impressão e purga ao lado; ative a etiquetagem de objetos (label objects) no fatiador. Também `LOAD_FILAMENT`, `UNLOAD_FILAMENT`, `M600`, `PID_EXTRUDER`, `PID_BED`; `PAUSE`, `RESUME` e `CANCEL_PRINT` vêm das macros de cliente do Fluidd.
+
 ## Desempenho
 
 Tempo mediano entre o pedido e a página completamente desenhada, medido no ecrã (placa C13, este

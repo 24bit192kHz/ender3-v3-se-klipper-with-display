@@ -163,6 +163,14 @@ filename: ~/printer_data/config/variables.cfg
 و<span dir="ltr">`DISPLAY_SHOW PAGE=`</span> (رسم صفحة دون ضغط الأزرار) و `DISPLAY_TX` (إحصاءات الاتصال)
 و `DISPLAY_REDRAW`.
 
+ماكروهات الطباعة (`e3v3se-macros.cfg`، يضيفها أمر التثبيت). كود البداية في برنامج التقطيع:
+
+```
+PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperature_initial_layer]
+```
+
+كود النهاية: `PRINT_END`. يقيس `PRINT_START` ارتفاع الفوهة بحساس PRTouch كما يفعل برنامج Creality (يوقفه `variable_auto_z_offset: 0`)، ثم يعيد المحاور إلى الصفر ويسخّن ويقيس شبكة السرير لمنطقة الطباعة ويرسم خط التنظيف بجانبها؛ فعّل تسمية الأجسام (label objects) في برنامج التقطيع. وأيضًا `LOAD_FILAMENT` و`UNLOAD_FILAMENT` و`M600` و`PID_EXTRUDER` و`PID_BED`؛ أما `PAUSE` و`RESUME` و`CANCEL_PRINT` فمن ماكروهات Fluidd.
+
 ## الأداء
 
 الزمن الوسيط من الطلب حتى اكتمال رسم الصفحة، مقيسًا على الشاشة (لوحة C13، هذا البرنامج، 230400 baud،

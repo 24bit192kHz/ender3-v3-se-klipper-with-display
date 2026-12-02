@@ -150,6 +150,14 @@ Comandos: `DISPLAY_LANGUAGE LANG=en|<código de idioma>|ask`, `DISPLAY_FLASH FIL
 `DISPLAY_SHOW PAGE=` (dibuja una página sin pulsar nada), `DISPLAY_TX` (estadísticas de la conexión),
 `DISPLAY_REDRAW`.
 
+Macros de impresión (`e3v3se-macros.cfg`, las añade el instalador). G-code de inicio en el laminador:
+
+```
+PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperature_initial_layer]
+```
+
+G-code final: `PRINT_END`. `PRINT_START` mide el desfase Z con el sensor PRTouch como el firmware de Creality (`variable_auto_z_offset: 0` lo desactiva), hace home, calienta, mide la malla de la cama en la zona de impresión y purga al lado; activa el etiquetado de objetos (label objects) en el laminador. También `LOAD_FILAMENT`, `UNLOAD_FILAMENT`, `M600`, `PID_EXTRUDER`, `PID_BED`; `PAUSE`, `RESUME` y `CANCEL_PRINT` vienen de las macros de cliente de Fluidd.
+
 ## Rendimiento
 
 Tiempo mediano desde la petición hasta la página dibujada por completo, medido en la pantalla (placa

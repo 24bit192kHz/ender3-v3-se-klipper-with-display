@@ -15,7 +15,8 @@ second start.
 
 - C13 board: the file goes in the card root; C14 board: in the folder `STM32F4_UPDATE/`.
 - The file name must differ from the last one flashed; rename it (for example add the date) and try again.
-- The card must be FAT32. The update runs only when the printer is switched on, not on a Klipper restart.
+- The card must be FAT32 with 4 KiB clusters (cards up to 32 GB; format a large card as a smaller partition).
+  The update runs only when the printer is switched on, not on a Klipper restart.
 
 ## The screen shows wrong or broken pictures
 

@@ -141,6 +141,14 @@ filename: ~/printer_data/config/variables.cfg
 명령: `DISPLAY_LANGUAGE LANG=en|<언어 코드>|ask`, `DISPLAY_FLASH FILE=`,
 `DISPLAY_SHOW PAGE=`(버튼을 누르지 않고 페이지 그리기), `DISPLAY_TX`(통신 통계), `DISPLAY_REDRAW`.
 
+출력 매크로(`e3v3se-macros.cfg`, 설치 프로그램이 추가). 슬라이서 시작 G-code:
+
+```
+PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperature_initial_layer]
+```
+
+종료 G-code: `PRINT_END`. `PRINT_START`는 Creality 펌웨어처럼 PRTouch 센서로 Z 오프셋을 측정하고(`variable_auto_z_offset: 0`으로 끔), 호밍, 가열, 출력 영역의 베드 메시 측정, 그 옆에 퍼지 라인을 그립니다. 슬라이서에서 객체 라벨(label objects)을 켜세요. 그 밖에 `LOAD_FILAMENT`, `UNLOAD_FILAMENT`, `M600`, `PID_EXTRUDER`, `PID_BED`. `PAUSE`, `RESUME`, `CANCEL_PRINT`는 Fluidd의 클라이언트 매크로입니다.
+
 ## 성능
 
 요청부터 페이지를 다 그릴 때까지 걸린 시간의 중앙값, 디스플레이에서 측정(C13 보드, 이 펌웨어,

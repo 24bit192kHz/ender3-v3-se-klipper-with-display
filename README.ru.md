@@ -146,6 +146,14 @@ filename: ~/printer_data/config/variables.cfg
 `DISPLAY_SHOW PAGE=` (нарисовать страницу без нажатий), `DISPLAY_TX` (статистика связи),
 `DISPLAY_REDRAW`.
 
+Макросы печати (`e3v3se-macros.cfg`, добавляет установщик). Стартовый G-code в слайсере:
+
+```
+PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperature_initial_layer]
+```
+
+Конечный G-code: `PRINT_END`. `PRINT_START` измеряет смещение Z датчиком PRTouch, как заводская прошивка Creality (`variable_auto_z_offset: 0` отключает это), выполняет парковку, нагрев, снимает карту стола в зоне печати и выдавливает рядом очищающую линию; включите метки объектов (label objects) в слайсере. Также `LOAD_FILAMENT`, `UNLOAD_FILAMENT`, `M600`, `PID_EXTRUDER`, `PID_BED`; `PAUSE`, `RESUME` и `CANCEL_PRINT` берутся из клиентских макросов Fluidd.
+
 ## Производительность
 
 Медианное время от запроса до полностью нарисованной страницы, измерено на дисплее (плата C13, эта

@@ -376,7 +376,9 @@ client_macros() {   # Fluidd's PAUSE/RESUME/CANCEL_PRINT (fluidd-core/fluidd-con
     fi
     [ -e "$CFG/fluidd.cfg" ] || ln -s "$HOME/fluidd-config/client.cfg" "$CFG/fluidd.cfg"
     grep -qE '^\[include (fluidd|mainsail)\.cfg\]' "$CFG"/*.cfg && return 0
-    if [ -n "$(comm -12 <(printf 'CANCEL_PRINT\nPAUSE\nRESUME\n') <(defined_macros "$CFG"/*.cfg))" ]; then
+    local f own=()
+    for f in "$CFG"/*.cfg; do [ "$f" != "$CFG/fluidd.cfg" ] && own+=("$f"); done
+    if [ -n "$(comm -12 <(printf 'CANCEL_PRINT\nPAUSE\nRESUME\n') <(defined_macros "${own[@]}"))" ]; then
         note "Fluidd client macros not added: your config has its own PAUSE/RESUME/CANCEL_PRINT."
         return 0
     fi

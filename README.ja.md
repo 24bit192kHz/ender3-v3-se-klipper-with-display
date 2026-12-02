@@ -145,6 +145,14 @@ filename: ~/printer_data/config/variables.cfg
 `DISPLAY_SHOW PAGE=`（ボタンを押さずにページを描画）、`DISPLAY_TX`（通信の統計）、
 `DISPLAY_REDRAW`。
 
+印刷マクロ（`e3v3se-macros.cfg`、インストーラーが追加）。スライサーの開始 G-code：
+
+```
+PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperature_initial_layer]
+```
+
+終了 G-code：`PRINT_END`。`PRINT_START` は Creality のファームウェアと同じく PRTouch センサーで Z オフセットを測定し（`variable_auto_z_offset: 0` で無効）、ホーミング、加熱、印刷範囲のベッドメッシュ測定、その横でのパージを行います。スライサーでオブジェクトのラベル付け（label objects）を有効にしてください。ほかに `LOAD_FILAMENT`、`UNLOAD_FILAMENT`、`M600`、`PID_EXTRUDER`、`PID_BED`。`PAUSE`、`RESUME`、`CANCEL_PRINT` は Fluidd のクライアントマクロです。
+
 ## 性能
 
 要求からページの描画完了までの時間の中央値。ディスプレイ上で測定（C13 ボード、このファームウェア、

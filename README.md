@@ -141,6 +141,14 @@ Commands: `DISPLAY_LANGUAGE LANG=en|<language code>|ask`, `DISPLAY_FLASH FILE=`,
 `DISPLAY_SHOW PAGE=` (draw a page without key presses), `DISPLAY_TX` (link statistics),
 `DISPLAY_REDRAW`.
 
+Print macros (`e3v3se-macros.cfg`, added by the installer). Slicer start G-code:
+
+```
+PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperature_initial_layer]
+```
+
+End G-code: `PRINT_END`. `PRINT_START` measures the Z offset with the PRTouch sensor as Creality's firmware does (`variable_auto_z_offset: 0` turns that off), homes, heats, probes a bed mesh of the print area and purges next to it; turn on object labels in the slicer. Also `LOAD_FILAMENT`, `UNLOAD_FILAMENT`, `M600`, `PID_EXTRUDER`, `PID_BED`; `PAUSE`, `RESUME` and `CANCEL_PRINT` come from Fluidd's client macros.
+
 ## Performance
 
 Median time from request to finished page, measured on the panel (C13 board, this firmware, 230400

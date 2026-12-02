@@ -148,6 +148,14 @@ Commandes : `DISPLAY_LANGUAGE LANG=en|<code de langue>|ask`, `DISPLAY_FLASH FILE
 `DISPLAY_SHOW PAGE=` (dessine une page sans appui sur le bouton), `DISPLAY_TX` (statistiques de
 liaison), `DISPLAY_REDRAW`.
 
+Macros d'impression (`e3v3se-macros.cfg`, ajoutées par l'installateur). G-code de début dans le trancheur :
+
+```
+PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperature_initial_layer]
+```
+
+G-code de fin : `PRINT_END`. `PRINT_START` mesure le décalage Z avec le capteur PRTouch comme le firmware Creality (`variable_auto_z_offset: 0` le désactive), fait l'origine, chauffe, mesure le maillage du plateau sur la zone d'impression et purge à côté ; activez l'étiquetage des objets (label objects) dans le trancheur. Aussi `LOAD_FILAMENT`, `UNLOAD_FILAMENT`, `M600`, `PID_EXTRUDER`, `PID_BED` ; `PAUSE`, `RESUME` et `CANCEL_PRINT` viennent des macros client de Fluidd.
+
 ## Performances
 
 Temps médian entre la demande et la page entièrement dessinée, mesuré sur l'écran (carte C13, ce
