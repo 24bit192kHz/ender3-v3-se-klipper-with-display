@@ -4,7 +4,9 @@
 #   irm https://raw.githubusercontent.com/24bit192kHz/ender3-v3-se-klipper-with-display/master/scripts/e3v3se/get.ps1 | iex
 #
 # Run it again after the reboot that enabling WSL may require. Fluidd: http://localhost/
-$ErrorActionPreference = 'Stop'
+# Continue, not Stop: Windows PowerShell 5.1 turns any stderr line of a native program (wsl.exe,
+# usbipd, winget) into a fatal error. Native exit codes are checked explicitly; cmdlets use -ErrorAction Stop.
+$ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'      # Windows PowerShell downloads far faster without the progress bar
 $Raw = 'https://raw.githubusercontent.com/24bit192kHz/ender3-v3-se-klipper-with-display/master'
 $Distro = 'Debian'
@@ -17,7 +19,7 @@ if (-not $admin) { throw 'Open PowerShell as administrator and run the command a
 
 Say 'WSL2 and Debian'
 # WSL from Microsoft's release needs Windows 10 21H2/22H2 with the November 2022 update (build 1904x.2311) or Windows 11
-$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop
 $build, $ubr = [int]$cv.CurrentBuildNumber, [int]$cv.UBR
 if ($build -lt 19044 -or ($build -lt 22000 -and $ubr -lt 2311)) {
     throw "Windows $build.$ubr is too old for WSL2. Install the latest updates with Windows Update (Windows 10 21H2/22H2 build 19044.2311 or newer, or Windows 11), then run this command again."
@@ -25,9 +27,9 @@ if ($build -lt 19044 -or ($build -lt 22000 -and $ubr -lt 2311)) {
 # Windows features first (works on every build, unlike old inbox wsl.exe options)
 $restart = $false
 foreach ($f in 'Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform') {
-    $state = (Get-WindowsOptionalFeature -Online -FeatureName $f).State
+    $state = (Get-WindowsOptionalFeature -Online -FeatureName $f -ErrorAction Stop).State
     if ($state -ne 'Enabled') {
-        $r = Enable-WindowsOptionalFeature -Online -FeatureName $f -All -NoRestart
+        $r = Enable-WindowsOptionalFeature -Online -FeatureName $f -All -NoRestart -ErrorAction Stop
         if ($r.RestartNeeded) { $restart = $true }
     }
 }
@@ -38,10 +40,10 @@ $Wsl = Join-Path $env:ProgramFiles 'WSL\wsl.exe'
 if (-not (Test-Path $Wsl)) { $Wsl = 'wsl.exe' }
 & $Wsl --version *> $null
 if ($LASTEXITCODE -ne 0) {
-    $rel = Invoke-RestMethod https://api.github.com/repos/microsoft/WSL/releases/latest
+    $rel = Invoke-RestMethod https://api.github.com/repos/microsoft/WSL/releases/latest -ErrorAction Stop
     $msi = ($rel.assets | Where-Object { $_.name -like '*x64.msi' } | Select-Object -First 1).browser_download_url
     $tmp = Join-Path $env:TEMP 'wsl.x64.msi'
-    Invoke-WebRequest -UseBasicParsing $msi -OutFile $tmp
+    Invoke-WebRequest -UseBasicParsing $msi -OutFile $tmp -ErrorAction Stop
     Start-Process msiexec.exe -ArgumentList "/i `"$tmp`" /qn /norestart" -Wait
     Remove-Item $tmp -ErrorAction SilentlyContinue
     $Wsl = Join-Path $env:ProgramFiles 'WSL\wsl.exe'
@@ -77,7 +79,7 @@ if ($line) {
     # keep the printer attached to WSL across unplugs and reboots
     $act = New-ScheduledTaskAction -Execute 'usbipd.exe' -Argument "attach --wsl --busid $busid --auto-attach"
     $trg = New-ScheduledTaskTrigger -AtLogOn
-    Register-ScheduledTask -TaskName 'Klipper printer USB' -Action $act -Trigger $trg -RunLevel Highest -Force | Out-Null
+    Register-ScheduledTask -TaskName 'Klipper printer USB' -Action $act -Trigger $trg -RunLevel Highest -Force -ErrorAction Stop | Out-Null
     Start-ScheduledTask -TaskName 'Klipper printer USB'
     Write-Host "Printer (bus $busid) forwarded to WSL."
 } else {
@@ -88,7 +90,7 @@ Say 'Keep WSL running in the background'
 $act = New-ScheduledTaskAction -Execute $Wsl -Argument "-d $Distro --exec sleep infinity"
 $trg = New-ScheduledTaskTrigger -AtLogOn
 $set = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries
-Register-ScheduledTask -TaskName 'Klipper WSL' -Action $act -Trigger $trg -Settings $set -Force | Out-Null
+Register-ScheduledTask -TaskName 'Klipper WSL' -Action $act -Trigger $trg -Settings $set -Force -ErrorAction Stop | Out-Null
 Start-ScheduledTask -TaskName 'Klipper WSL'
 Start-Sleep -Seconds 5
 
