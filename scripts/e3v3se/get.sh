@@ -71,7 +71,7 @@ docker)
                 as_root dnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
             }
         elif command -v zypper >/dev/null; then as_root zypper -n install docker docker-compose git
-        elif command -v apk >/dev/null; then as_root apk add docker docker-cli-compose git
+        elif command -v apk >/dev/null; then as_root apk update && as_root apk add docker docker-cli-compose git && as_root rc-update add docker default
         else curl -fsSL https://get.docker.com | as_root sh; fi
         as_root systemctl enable --now docker 2>/dev/null || as_root rc-service docker start
     fi
