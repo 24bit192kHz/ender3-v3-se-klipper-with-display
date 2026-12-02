@@ -145,7 +145,7 @@ With the stock board firmware and stock screen file, pages take 0.2-0.7 s. Scree
 | Release `klipper-c14.bin` | Built from this source; not yet flashed. The C14 build uses the C14 settings that ran upstream Klipper on a C14 board |
 | One-line installer, Linux | Run in fresh throwaway containers (no printer attached): Proxmox LXC + Debian 13, Ubuntu 24.04 (native); Fedora 44, openSUSE 16, Arch, Alpine 3.24, Rocky 10 (Docker) |
 | One-line installer, BSD | FreeBSD 15.1: stops with a clear message (Klipper's host software needs Linux) |
-| Windows (WSL2 + usbipd) | Windows 11 24H2 (fresh install, no printer): features enabled, restart, then WSL, Debian, usbipd-win, Klipper, Moonraker and Fluidd installed by the same command; Fluidd at http://localhost/ with Klipper connected; a second run is safe. Windows 10 before build 19044.2311: stops and asks for Windows Update |
+| Windows (WSL2 + usbipd) | Windows 11 24H2 and tiny11 (tiny11builder; no Store, no winget), fresh installs without printer: features enabled, restart, then WSL, Debian, usbipd-win, Klipper, Moonraker and Fluidd installed by the same command; Fluidd at http://localhost/ with Klipper connected; a second run is safe. Windows 10 before build 19044.2311: stops and asks for Windows Update |
 | Switching an existing install | An upstream Klipper + Moonraker + Fluidd install (KIAUH layout) on Debian 13 was switched to this repository by the same command |
 
 Reports are welcome in the issues.
