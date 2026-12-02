@@ -240,15 +240,25 @@ flash_usb() {   # C13 running Klipper: write the firmware to the printer's own S
         warn "No usable microSD card in the printer (FAT32, any size), or it could not be written (log: $STATE/sdcard.log)."
         return 1
     fi
-    if ! power_cycle; then
-        note "Switch the printer OFF, wait 5 seconds, switch it ON. The screen stays dark for ~15 s while the board updates."
-        tty_ok && ask "Press Enter when the printer is back on" "" >/dev/null
-    fi
-    for i in $(seq 1 30); do
-        sleep 3; detect
-        if [ "$DET" = klipper ] && [ "$FWVER" = "$(manifest "['firmware']['c13']['version']")" ]; then
-            note "Firmware $FWVER running, screen buffer $BRIDGE bytes"; return 0
+    local try want
+    want=$(manifest "['firmware']['c13']['version']")
+    for try in 1 2; do
+        if ! power_cycle; then
+            note "Switch the printer OFF, wait 5 seconds, switch it ON. The screen stays dark for ~15 s while the board updates."
+            tty_ok && ask "Press Enter when the printer is back on" "" >/dev/null
         fi
+        # no probing while the bootloader writes the flash: serial traffic then can leave it waiting
+        note "Waiting 40 s for the board to update and start..."
+        sleep 40
+        for i in $(seq 1 8); do
+            detect
+            if [ "$DET" = klipper ] && [ "$FWVER" = "$want" ]; then
+                note "Firmware $FWVER running, screen buffer $BRIDGE bytes"; return 0
+            fi
+            [ "$DET" = klipper ] && break          # old firmware still running: the card was not read
+            sleep 3
+        done
+        [ "$try" = 1 ] && note "The board does not answer yet: one more power cycle usually starts it."
     done
     return 1
 }
