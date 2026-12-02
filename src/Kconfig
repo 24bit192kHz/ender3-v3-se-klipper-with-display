@@ -89,9 +89,9 @@ endmenu
 
 # Optional features that can be disabled (for devices with small flash sizes)
 config WANT_PRTOUCH
-    # Creality PRTouch strain gauge (dirzctl.c, hx711s.c); too big for the AR100
+    # Creality PRTouch strain gauge (dirzctl.c, hx711s.c): not on the AR100 (too big) or AVR (runtime divides)
     bool
-    depends on HAVE_GPIO && !MACH_AR100
+    depends on HAVE_GPIO && !MACH_AR100 && !MACH_AVR
     default y
 config WANT_ADC
     bool
