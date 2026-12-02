@@ -20,6 +20,8 @@ Linux（Debian、Ubuntu、Raspberry Pi OS、Armbian）和 Proxmox：
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
 ```
 
+没有 `curl`（精简版 Debian 或 Ubuntu）？先安装：`sudo apt install curl`。
+
 Windows 10/11（以管理员身份运行 PowerShell）：
 
 ```powershell

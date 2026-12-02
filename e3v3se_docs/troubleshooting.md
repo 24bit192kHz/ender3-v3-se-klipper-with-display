@@ -1,24 +1,28 @@
 # Troubleshooting
 
-## The firmware needs to be restarted every time is loses connection with the printer
+## The installer does not find the printer
 
-Based on this [github comment](https://github.com/Klipper3d/klipper/issues/835#issuecomment-725046049)
+Run `e3v3se detect`. It tells what it sees on USB and what to check: printer switched on, the USB-C port on
+the printer's left side, a data cable (many charging cables have no data wires), another USB port, or a
+program that already uses the port (OctoPrint, another Klipper).
 
-```sh
-sudo echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="614e", ACTION=="add", RUN+="/bin/sh -c \'/usr/bin/systemctl restart klipper.service\'"' > /etc/udev/rules.d/98-klipper.rules
-```
+## The printer does not answer after a firmware update
 
-The raspberry pi will likely need to be restarted afterwards.
+Switch it off and on once more. After the bootloader writes a new firmware the board sometimes needs a
+second start.
 
-## Printer is not flashing the .bin built from source
+## The board does not take a .bin from the microSD card
 
-Try renaming the file slightly differently.  It may take a few attempts before successful.
+- C13 board: the file goes in the card root; C14 board: in the folder `STM32F4_UPDATE/`.
+- The file name must differ from the last one flashed; rename it (for example add the date) and try again.
+- The card must be FAT32. The update runs only when the printer is switched on, not on a Klipper restart.
 
-<!-- markdownlint-disable-next-line MD026 -->
-## After installing this project my display went crazy!
+## The screen shows wrong or broken pictures
 
-Check if you installed the **E3V3SE display firmware 1.0.6** as mentioned in section [Before you begin - Important](#/install?id=before-you-begin-important)
+The screen file and the driver must match. Run the install line again (it re-uploads the screen file when it
+changed), or set `custom_tft: False` in `[e3v3se_display]` to use the stock screen file layout.
 
-## I found a bug in the GUI or something doesn't work as expected
+## Something else does not work
 
-Please [open an issue for bugs/feature requests](https://github.com/jpcurti/ender3-v3-se-klipper-with-display/issues) and make a question in the project [discussion](https://github.com/jpcurti/ender3-v3-se-klipper-with-display/discussions)
+Run `e3v3se check`, then [open an issue](https://github.com/24bit192kHz/ender3-v3-se-klipper-with-display/issues)
+with its output and `~/printer_data/logs/klippy.log`.

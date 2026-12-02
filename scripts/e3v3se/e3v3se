@@ -390,7 +390,7 @@ EOF
 
 fluidd() {
     say "Fluidd"
-    if [ -d "$HOME/mainsail" ] || ls /etc/nginx/sites-enabled/ 2>/dev/null | grep mainsail >/dev/null; then
+    if [ -d "$HOME/mainsail" ] || compgen -G "/etc/nginx/sites-enabled/*mainsail*" >/dev/null; then
         note "Mainsail is installed: keeping it, Fluidd not added."; return
     fi
     if [ ! -f "$HOME/fluidd/index.html" ] || [ -n "${E3V3SE_UPDATE:-}" ]; then
@@ -454,10 +454,10 @@ pick_lang() {
     cur=$(sed -n '/^\[e3v3se_display\]/,/^\[/s/^custom_tft_language: *//p' "$CFG/printer.cfg" | head -1)
     for k in $LANGS; do [ "${LNAME[$k]}" = "$cur" ] && [ -z "$l" ] && l=$k; done
     if [ -z "$l" ]; then
-        local sys=${LANG%%_*}; [[ " $LANGS " == *" $sys "* ]] || sys=ar
+        local sys=${LANG%%_*}; [[ " $LANGS " == *" $sys "* ]] || sys="ar"
         l=$(ask "Screen language besides English ($LANGS)" "$sys")
     fi
-    [[ " $LANGS " == *" $l "* ]] || { warn "Unknown language '$l', using ar"; l=ar; }
+    [[ " $LANGS " == *" $l "* ]] || { warn "Unknown language '$l', using ar"; l="ar"; }
     echo "$l"
 }
 

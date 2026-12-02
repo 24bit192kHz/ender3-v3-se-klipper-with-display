@@ -24,6 +24,8 @@
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
 ```
 
+لا يوجد `curl` (نسخة Debian أو Ubuntu مصغّرة)؟ ثبّته أولًا: `sudo apt install curl`.
+
 </div>
 
 ويندوز 10/11 (PowerShell بصلاحية المسؤول):

@@ -21,6 +21,8 @@ Linux (Debian, Ubuntu, Raspberry Pi OS, Armbian) ve Proxmox:
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
 ```
 
+`curl` yok mu (minimal Debian veya Ubuntu)? Önce kurun: `sudo apt install curl`.
+
 Windows 10/11 (yönetici olarak PowerShell):
 
 ```powershell

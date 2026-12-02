@@ -3528,7 +3528,7 @@ class E3v3seDisplay(MorePagesMixin):
             self.color_background_black,
             50,
             215,
-            "jpcurti/ender3-v3-se-",
+            "24bit192kHz/ender3-v3-",
         )
         self.lcd.draw_string(
             False,
@@ -3537,7 +3537,7 @@ class E3v3seDisplay(MorePagesMixin):
             self.color_background_black,
             50,
             230,
-            "klipper-with-display",
+            "se-klipper-with-display",
         )
         self.Draw_Status_Area()
 

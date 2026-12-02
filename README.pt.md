@@ -21,6 +21,8 @@ Linux (Debian, Ubuntu, Raspberry Pi OS, Armbian) e Proxmox:
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
 ```
 
+Sem `curl` (Debian ou Ubuntu mínimo)? Instale-o primeiro: `sudo apt install curl`.
+
 Windows 10/11 (PowerShell como administrador):
 
 ```powershell

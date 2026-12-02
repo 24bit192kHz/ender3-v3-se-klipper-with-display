@@ -8,9 +8,9 @@ New commands were added by 0xD34D to aid in calibrating the Ender 3 V3 SE Z-Offs
 
 `PRTOUCH_ACCURACY SAMPLES=10 PROBE_SPEED=1` This command tests the Z-offset probe for 10 times and returns the statistics of the accuracy of the sensor:
 
-Before you start printing and testing, place an old printbed (or anything else able to protect you current printbed) on the printer.
+Before you start printing and testing, place an old print bed (or anything else that protects your bed) on the printer.
 
-**Neither any of the developer nor I are responsible if you crash printhead into your bed.**
+**Nobody here is responsible if the nozzle crashes into your bed.**
 
 **NOTE:** - The following commands were added and can be called via the terminal (mainsail, fluidd or octoprint)
 
@@ -46,4 +46,4 @@ Then run `PRTOUCH_PROBE_ZOFFSET` again, just to be sure. If everything looks rat
 
 ## Input shaping
 
-[Follow the offical Klipper docs on 'Measuring Resonances'](https://github.com/Klipper3d/klipper/blob/master/docs/Measuring_Resonances.md)
+[Follow the official Klipper docs on 'Measuring Resonances'](https://www.klipper3d.org/Measuring_Resonances.html)

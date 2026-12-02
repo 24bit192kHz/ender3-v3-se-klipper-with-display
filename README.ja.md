@@ -21,6 +21,8 @@ Linux（Debian、Ubuntu、Raspberry Pi OS、Armbian）と Proxmox：
 curl -fsSL 24bit192khz.github.io/e3v3se|bash
 ```
 
+`curl` がない場合（最小構成の Debian や Ubuntu）は先にインストールします：`sudo apt install curl`
+
 Windows 10/11（管理者として PowerShell を実行）：
 
 ```powershell
