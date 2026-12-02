@@ -19,7 +19,6 @@ no() { printf 'Not supported: %s.\nSupported: %s.\nA Raspberry Pi (any model wit
 
 [ "$(uname -s)" = Linux ] || no "$(uname -s)"
 [ -e /proc/sys/fs/binfmt_misc/WSLInterop ] && ! command -v systemctl >/dev/null && no "WSL without systemd (use the Windows installer)"
-curl -fsSL "$RAW/scripts/e3v3se/e3v3se" -o "$TMP/e3v3se" || { echo "Download failed: $RAW"; exit 1; }
 pass=(E3V3SE_LANG="${E3V3SE_LANG:-}" E3V3SE_SCREEN="${E3V3SE_SCREEN:-}" E3V3SE_FIRMWARE="${E3V3SE_FIRMWARE:-}"
       E3V3SE_NO_PRINTER="${E3V3SE_NO_PRINTER:-}" E3V3SE_BRANCH="$BRANCH" E3V3SE_REPO="${E3V3SE_REPO:-}")
 
@@ -35,6 +34,7 @@ case " ${ID:-} ${ID_LIKE:-} " in
 *" debian "*|*" ubuntu "*|*" raspbian "*) ;;
 *) no "${PRETTY_NAME:-this Linux distribution}" ;;
 esac
+curl -fsSL "$RAW/scripts/e3v3se/e3v3se" -o "$TMP/e3v3se" || { echo "Download failed: $RAW"; exit 1; }
 
 if [ "$(id -u)" -eq 0 ]; then
     # root (fresh image, container): install for a dedicated user with sudo rights

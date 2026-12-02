@@ -234,8 +234,10 @@ flash_usb() {   # C13 running Klipper: write the firmware to the printer's own S
     local bin=$1 name i
     name=$(date +%m%d%H%M).bin
     note "Writing the firmware to the microSD card inside the printer (no card removal)..."
-    if ! "$PY" "$KLIPPER/scripts/e3v3se/sdcard.py" "$PORT" rmbin + put "$bin" "$name" 2>&1 | grep -q "written $name"; then
-        warn "No usable microSD card in the printer (FAT32, any size), or it could not be written."
+    # full output to a log, then look for the result (grep -q in a pipe ends the writer early: SIGPIPE)
+    "$PY" "$KLIPPER/scripts/e3v3se/sdcard.py" "$PORT" rmbin + put "$bin" "$name" > "$STATE/sdcard.log" 2>&1
+    if ! grep -q "written $name" "$STATE/sdcard.log"; then
+        warn "No usable microSD card in the printer (FAT32, any size), or it could not be written (log: $STATE/sdcard.log)."
         return 1
     fi
     if ! power_cycle; then
@@ -252,7 +254,7 @@ flash_usb() {   # C13 running Klipper: write the firmware to the printer's own S
 }
 
 power_cycle() {   # through Moonraker's [power printer] device, when one is configured
-    curl -s -m5 "$API/machine/device_power/devices" | grep -q '"device": *"printer"' || return 1
+    curl -s -m5 "$API/machine/device_power/devices" | grep '"device": *"printer"' >/dev/null || return 1
     note "Power-cycling the printer through Moonraker's power device..."
     curl -s -m10 -X POST "$API/machine/device_power/device?device=printer&action=off" >/dev/null || return 1
     sleep 10
@@ -375,7 +377,7 @@ EOF
 
 fluidd() {
     say "Fluidd"
-    if [ -d "$HOME/mainsail" ] || ls /etc/nginx/sites-enabled/ 2>/dev/null | grep -q mainsail; then
+    if [ -d "$HOME/mainsail" ] || ls /etc/nginx/sites-enabled/ 2>/dev/null | grep mainsail >/dev/null; then
         note "Mainsail is installed: keeping it, Fluidd not added."; return
     fi
     if [ ! -f "$HOME/fluidd/index.html" ] || [ -n "${E3V3SE_UPDATE:-}" ]; then
