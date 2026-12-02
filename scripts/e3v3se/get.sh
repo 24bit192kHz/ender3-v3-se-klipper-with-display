@@ -63,7 +63,13 @@ docker)
     if ! command -v docker >/dev/null 2>&1; then
         echo "== Installing Docker"
         if command -v pacman >/dev/null; then as_root pacman -Sy --noconfirm --needed docker docker-compose git
-        elif command -v dnf >/dev/null; then as_root dnf install -y docker docker-compose git || as_root dnf install -y moby-engine docker-compose git
+        elif command -v dnf >/dev/null; then
+            # Fedora ships Docker; RHEL, Rocky, Alma need Docker's official repository
+            as_root dnf install -y docker docker-compose git || {
+                as_root dnf install -y dnf-plugins-core git
+                as_root dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
+                as_root dnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+            }
         elif command -v zypper >/dev/null; then as_root zypper -n install docker docker-compose git
         elif command -v apk >/dev/null; then as_root apk add docker docker-cli-compose git
         else curl -fsSL https://get.docker.com | as_root sh; fi
