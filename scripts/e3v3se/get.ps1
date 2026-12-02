@@ -26,8 +26,11 @@ foreach ($f in 'Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform') {
     }
 }
 if ($restart) { Write-Host 'Windows features enabled. Restart Windows, then run the same command again.'; return }
-# current WSL from Microsoft's GitHub release when the inbox wsl.exe is too old (no --version)
-wsl.exe --version *> $null
+# current WSL (Microsoft's GitHub release) when the inbox wsl.exe is too old (no --version).
+# It installs to Program Files; older Windows 10 builds keep the inbox wsl.exe first on PATH.
+$Wsl = Join-Path $env:ProgramFiles 'WSL\wsl.exe'
+if (-not (Test-Path $Wsl)) { $Wsl = 'wsl.exe' }
+& $Wsl --version *> $null
 if ($LASTEXITCODE -ne 0) {
     $rel = Invoke-RestMethod https://api.github.com/repos/microsoft/WSL/releases/latest
     $msi = ($rel.assets | Where-Object { $_.name -like '*x64.msi' } | Select-Object -First 1).browser_download_url
@@ -35,11 +38,13 @@ if ($LASTEXITCODE -ne 0) {
     Invoke-WebRequest -UseBasicParsing $msi -OutFile $tmp
     Start-Process msiexec.exe -ArgumentList "/i `"$tmp`" /qn /norestart" -Wait
     Remove-Item $tmp -ErrorAction SilentlyContinue
+    $Wsl = Join-Path $env:ProgramFiles 'WSL\wsl.exe'
+    if (-not (Test-Path $Wsl)) { throw 'WSL could not be installed.' }
 }
-wsl.exe --set-default-version 2 | Out-Null
-$distros = (wsl.exe --list --quiet 2>$null) -replace "`0", '' | Where-Object { $_ }
+& $Wsl --set-default-version 2 | Out-Null
+$distros = (& $Wsl --list --quiet 2>$null) -replace "`0", '' | Where-Object { $_ }
 if (-not ($distros -contains $Distro)) {
-    wsl.exe --install --distribution $Distro --web-download --no-launch
+    & $Wsl --install --distribution $Distro --web-download --no-launch
     if ($LASTEXITCODE -ne 0) { throw 'Debian could not be installed in WSL (see the message above). WSL2 needs virtualization enabled in the BIOS.' }
 }
 
@@ -51,8 +56,8 @@ apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo
 echo 'klipper ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/klipper && chmod 0440 /etc/sudoers.d/klipper
 printf '[boot]\nsystemd=true\n[user]\ndefault=klipper\n' > /etc/wsl.conf
 '@
-$setup -replace "`r", '' | wsl.exe -d $Distro -u root -- bash -s
-wsl.exe --terminate $Distro | Out-Null
+$setup -replace "`r", '' | & $Wsl -d $Distro -u root -- bash -s
+& $Wsl --terminate $Distro | Out-Null
 
 Say 'USB forwarding (usbipd-win)'
 if (-not (Get-Command usbipd -ErrorAction SilentlyContinue)) {
@@ -74,7 +79,7 @@ if ($line) {
 }
 
 Say 'Keep WSL running in the background'
-$act = New-ScheduledTaskAction -Execute 'wsl.exe' -Argument "-d $Distro --exec sleep infinity"
+$act = New-ScheduledTaskAction -Execute $Wsl -Argument "-d $Distro --exec sleep infinity"
 $trg = New-ScheduledTaskTrigger -AtLogOn
 $set = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries
 Register-ScheduledTask -TaskName 'Klipper WSL' -Action $act -Trigger $trg -Settings $set -Force | Out-Null
@@ -82,7 +87,7 @@ Start-ScheduledTask -TaskName 'Klipper WSL'
 Start-Sleep -Seconds 5
 
 Say 'Klipper, Moonraker, Fluidd'
-wsl.exe -d $Distro -u klipper -- bash -lc "cd ~ && curl -fsSL $Raw/scripts/e3v3se/install.sh -o install.sh && bash install.sh"
+& $Wsl -d $Distro -u klipper -- bash -lc "cd ~ && curl -fsSL $Raw/scripts/e3v3se/install.sh -o install.sh && bash install.sh"
 if ($LASTEXITCODE -ne 0) { throw 'Install inside WSL failed (see the output above).' }
 
 Write-Host "`nDone. Fluidd: http://localhost/" -ForegroundColor Green
