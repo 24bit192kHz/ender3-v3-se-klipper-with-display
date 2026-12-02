@@ -21,6 +21,8 @@ REUSE_LO, REUSE_HI = 600, 2400
 # German overflow labels Creality stored at the end of the English block: only the German UI
 # (library 6) draws them, so they carry Arabic too (verified on the panel 12-01: lib 6 pic 10 -> 586)
 EXTRA = set(range(583, 600))
+# picture 0 = the full-screen boot image shown from power-on until the host draws (stock: blue wave)
+BOOT_IDX = 0
 STOCK_SHA256 = "b1285d519ddf26fef386ea8dbf7a91e56b21a8b052caabeae384243f8693ccd0"   # official V1.1.0 TJC_SET
 
 
@@ -32,6 +34,8 @@ def build(stock_path, manifest, out_path):
     t = L.TFT(raw); d = t.d
     want = {int(k): v for k, v in manifest.get("pictures", {}).items()}
     for idx in want:
+        if idx == BOOT_IDX:
+            continue                     # boot picture: replaced in place (240x320, boot flag kept)
         if not (REUSE_LO <= idx < REUSE_HI or idx in EXTRA):
             raise SystemExit("picture index %d outside the reusable range %d..%d" % (idx, REUSE_LO, REUSE_HI - 1))
     blank = L.rle_encode(b"\x00\x00" * 8, 4, 2)
@@ -43,6 +47,10 @@ def build(stock_path, manifest, out_path):
             path, flag = (spec, 100) if isinstance(spec, str) else (spec["path"], int(spec.get("flag", 100)))
             img = Image.open(path).convert("RGB")
             w, h = img.size
+            if idx == BOOT_IDX:
+                if (w, h) != (240, 320):
+                    raise SystemExit("boot picture must be exactly 240x320, got %dx%d" % (w, h))
+                flag = e[1]                  # keep the boot picture's own flag (96)
             if not (1 <= w <= 240 and 1 <= h <= 320):
                 raise SystemExit("picture %d: %dx%d does not fit the 240x320 screen" % (idx, w, h))
             c = L.rle_encode(L.img_to_rgb565(img), w, h)

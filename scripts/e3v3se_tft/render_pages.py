@@ -247,6 +247,25 @@ def list_word(text, lang, w, sel, value=False):
     d.text(xy, text, font=f, fill=WHITE if sel else (DIM if value else TEXT), anchor=an, **kw)
     return im
 
+def boot_screen():
+    """Full-screen picture shown from power-on until Klipper draws (replaces the blue wave)."""
+    im = Image.new("RGB", (W, H), PAGE); d = ImageDraw.Draw(im)
+    cx = W // 2
+    # hotend mark: cooling fins, heat break, heater block, nozzle, and the line it just laid
+    for y in (66, 73, 80, 87):
+        d.rectangle((cx - 17, y, cx + 17, y + 3), fill=DIM)
+    d.rectangle((cx - 3, 91, cx + 3, 99), fill=DIM)
+    d.rounded_rectangle((cx - 20, 99, cx + 20, 121), 3, fill=PRIMARY)
+    d.polygon([(cx - 9, 121), (cx + 9, 121), (cx + 3, 133), (cx - 3, 133)], fill=PRIMARY)
+    d.rectangle((cx - 44, 137, cx - 1, 140), fill=PRIMARY)
+    d.rectangle((cx + 1, 137, cx + 44, 140), fill=HEAD)
+    d.text((cx, 172), "Ender 3 V3 SE", font=font(22, "SemiBold"), fill=TEXT, anchor="mm")
+    d.text((cx, 198), "Klipper", font=font(15), fill=DIM, anchor="mm")
+    d.text((cx, 276), "Starting", font=font(13), fill=DIM, anchor="mm")
+    d.text((cx, 296), "جارٍ التشغيل", font=font(13), fill=DIM, anchor="mm", direction="rtl")
+    return im
+
+
 PAGES = {"home": home, "print": print_page, "preview": preview_page}
 
 REG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index_registry.json")
@@ -286,6 +305,7 @@ if __name__ == "__main__":
     for key, (ta, te, bg, col, w, h) in ROWWORDS.items():
         for lang in ("en", "ar"):
             name = "%s_%s" % (key, lang); row_word(ta, te, bg, col, w, h, lang).save(os.path.join(out, name + ".png")); index[name] = reg.take(name)
+    boot_screen().save(os.path.join(out, "boot.png"))      # picture 0, not in the page index
     if CLIP_ERRORS:
         raise SystemExit("CLIPPED TEXT:\n  " + "\n  ".join(CLIP_ERRORS))
     json.dump(index, open(os.path.join(out, "pages.json"), "w"), indent=1)

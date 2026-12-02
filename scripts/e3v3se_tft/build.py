@@ -10,6 +10,7 @@ firmware download); its sha256 is checked. Creality's program, fonts and English
 byte-identical. Picture slots 600-2399 (unused language labels) receive:
   600-799   Arabic versions of the stock labels (shown when the driver selects library 6)
   800-      the driver's pages and words (index map = klippy/extras/e3v3se_pages.json)
+Picture 0, the boot screen, is replaced in place by a matching design.
 Requires Python 3 with Pillow built with libraqm (Arabic shaping).
 """
 import json, os, subprocess, sys, tempfile
@@ -46,6 +47,7 @@ def main():
             pics[str(i)] = pics[str(i + 200)]
     for name, idx in index.items():
         pics[str(idx)] = os.path.join(pages, name + ".png")
+    pics["0"] = os.path.join(pages, "boot.png")      # boot screen (replaces Creality's blue wave)
     manifest = os.path.join(work, "manifest.json")
     json.dump({"pictures": pics}, open(manifest, "w"))
     run(os.path.join(HERE, "tftbuild.py"), stock, manifest, out)

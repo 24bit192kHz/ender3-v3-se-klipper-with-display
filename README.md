@@ -9,6 +9,7 @@ this version adds a redesigned interface, Arabic, a Fluidd-style tools menu and 
 
 ## Features
 
+- Boot screen in the same style instead of Creality's blue wave
 - Redesigned home, print and file-preview pages with the slicer thumbnail, time, filament and layer data
 - Live layer preview while printing, and an objects page to cancel single parts (exclude object)
 - More menu: fans, speed/flow/pressure advance/retraction tuning, 3D bed mesh, timelapse, print history,
@@ -51,6 +52,17 @@ mainboard.
 
 Rename the file to a name the board has not flashed before (for example `fw-20261202.bin`), copy it to a
 FAT32 microSD card, insert the card and switch the printer on. Flashing takes about a minute.
+
+**Over USB (C13):** with a FAT32 microSD card left in the printer, Klipper can write the firmware to the
+card and the bootloader installs it at the next power-on:
+
+```sh
+sudo systemctl stop klipper
+~/klipper/scripts/flash-sdcard.sh -f klipper-c13.bin /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0 creality-ender3-v3-se-c13
+# switch the printer off and on, then: sudo systemctl start klipper
+```
+
+The tool replaces the previous firmware file on the card. Not yet tried on C14.
 
 This firmware enlarges the screen bridge buffer from 192 to 255 bytes and reports the size to Klipper,
 which then sends to the screen at full rate and enables 230400 baud. Build it yourself with
@@ -119,9 +131,11 @@ With the stock board firmware and stock screen file, pages take 0.2-0.7 s. Scree
 
 | Part | Status |
 | --- | --- |
-| Display driver, screen file, 230400 link, power-cut recovery | On a printer with a C13 board, the custom screen file and a 255 B bridge firmware built from this source (that build predates the size report, so it ran with `bridge_buffer: 255`) |
+| Display driver, screen file, 230400 link, power-cut recovery | On a printer with a C13 board running the release firmware |
+| Release `klipper-c13.bin` | Flashed over USB with `flash-sdcard.sh`; the driver reads the buffer size from the board |
+| Screen file update over USB (`DISPLAY_FLASH`) | Run while the link was at 230400: it switched to 115200, flashed, and returned to 230400 |
 | Stock-firmware behaviour | Same printer with the large buffer disabled in software (48 B per 10 ms, 115200) |
-| Release `klipper-c13.bin`, `klipper-c14.bin` | Built from this commit; not yet flashed. The C14 build uses the C14 settings that ran upstream Klipper on a C14 board |
+| Release `klipper-c14.bin` | Built from this source; not yet flashed. The C14 build uses the C14 settings that ran upstream Klipper on a C14 board |
 | Install on Proxmox LXC and Debian 13 | Full run in a fresh container (no printer attached) |
 | Docker Compose | Full run on Arch Linux (no printer attached) |
 | Windows (WSL2 + usbipd) | Script checked for syntax only; not yet run on Windows |
