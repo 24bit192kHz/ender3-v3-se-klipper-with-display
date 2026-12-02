@@ -4278,7 +4278,7 @@ class E3v3seDisplay(MorePagesMixin):
                     self._fl_chipw = (ck, self.ui_lang)
                 return
             self._fl_chipw = None
-            txt = chip.split(" ")[0] if self.rtl else chip      # Arabic: the number only
+            txt = chip.split(" ")[0] if self.ui_lang != "en" else chip   # other languages: the number only
             if self.rtl:
                 lcd.draw_string(True, lcd.font_r8x16, chip_color, self.FL_PAGE, 8, 4, "%-10s" % txt[:10])
             else:
@@ -4334,13 +4334,14 @@ class E3v3seDisplay(MorePagesMixin):
             if full and not baked:
                 self.fl_rect(col, 6, y + 2, 9, y + 17)
                 self.fl_text(16, y + 2, name)
-            self.fl_text(82, y + 4, ("%d%%" % round(pwr * 100)) if tgt > 0 else "off",
+            off = "off" if self.ui_lang == "en" else "-"     # the panel font has no non-Latin letters
+            self.fl_text(82, y + 4, ("%d%%" % round(pwr * 100)) if tgt > 0 else off,
                          color=self.FL_DIM, font=lcd.font_r8x12, width=4)
             if big:
                 self.fl_text(120, y - 2, "%3d" % round(cur), font=lcd.font_12x24)
             else:
                 self.fl_text(132, y + 2, "%3d" % round(cur))
-            self.fl_text(160, y + 2, ("/%d" % round(tgt)) if tgt > 0 else "/off", color=self.FL_DIM, width=5)
+            self.fl_text(160, y + 2, ("/%d" % round(tgt)) if tgt > 0 else "/" + off, color=self.FL_DIM, width=5)
             w = int(224 * max(0.0, min(1.0, pwr))) if tgt > 0 else 0
             key = "_fl_pbar_%d" % y
             if full or getattr(self, key, None) != w:
@@ -4510,7 +4511,8 @@ class E3v3seDisplay(MorePagesMixin):
     def fl_aux_temps(self):
         """MCU / host temperature sensors, as in Fluidd's thermals card."""
         et, out = self.reactor.monotonic(), []
-        for label, name in (("MCU", "temperature_sensor mcu_temp"), ("Host", "temperature_sensor raspberry_pi")):
+        # MCU and CPU (the host's CPU sensor): acronyms that read the same in every UI language
+        for label, name in (("MCU", "temperature_sensor mcu_temp"), ("CPU", "temperature_sensor raspberry_pi")):
             try:
                 t = self.printer.lookup_object(name).get_status(et).get("temperature")
             except Exception:
@@ -4564,7 +4566,7 @@ class E3v3seDisplay(MorePagesMixin):
     @classmethod
     def fl_obj_labels(cls, names, width=18):
         """Row labels that tell parts apart in `width` chars: slicer names often share a long
-        prefix (Elephant_3D_puzzle_12_rep_STL_26_id_..), which truncation would leave identical."""
+        prefix (Puzzle_part_12_rep_STL_26_id_..), which truncation would leave identical."""
         full = []
         for n in names:
             m = re.match(r"(.*?)(?:_id_\d+)?(?:_copy_(\d+))?$", n or "", re.I)

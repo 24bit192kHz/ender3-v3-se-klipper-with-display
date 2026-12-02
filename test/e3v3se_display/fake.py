@@ -196,7 +196,7 @@ FAKE_MACROS='AUTO_Z_OFFSET BED_MESH_FULL CLEAN_NOZZLE CANCEL_PRINT PAUSE RESUME 
 GC_DIR=os.path.join(os.path.dirname(os.path.abspath(__file__)),'gc')
 FAKE_META={
  'benchy.gcode':{'estimated_time':5301,'filament_total':4276.8,'filament_weight_total':12.58,'layer_height':0.2,'object_height':2.0,'slicer':'OrcaSlicer',
-   'thumbnails':[{'width':96,'height':96,'relative_path':'.thumbs/8ptFidgetStar_PLA_3h15m-96x96.png'}]},
+   'thumbnails':[{'width':96,'height':96,'relative_path':'.thumbs/benchy-96x96.png'}]},
 }
 def fake_meta(fn):
     if fn in FAKE_META: return FAKE_META[fn]
@@ -219,7 +219,7 @@ def make(lang='english'):
     d=D.E3v3seDisplay(cfg); p.objs['e3v3se_display']=d
     if hasattr(d,'rd_job'):
         d.rd_job.fetch_metadata=fake_meta; d.rd_job.gcode_dir_fn=lambda: GC_DIR
-        d.rd_job.fetch_last_job=lambda: {'filename':'yafic_v2_rounded_topjointmod_PLA_1h47m.gcode','status':'completed','print_duration':6501}
+        d.rd_job.fetch_last_job=lambda: {'filename':'demo_tower_PLA_1h28m.gcode','status':'completed','print_duration':5240}
     for cb in p.handlers.get('klippy:ready',[]): cb()
     p.reactor.run(5)
     return p,d

@@ -30,7 +30,7 @@
   "it": "Mesh piano",
   "ja": "ベッドメッシュ",
   "ko": "베드 메시",
-  "pt": "Malha mesa",
+  "pt": "Malha da mesa",
   "ru": "Сетка стола",
   "tr": "Tabla ağı",
   "zh": "热床网格"
@@ -181,7 +181,7 @@
  },
  "Fan": {
   "de": "Lüfter",
-  "es": "Ventil.",
+  "es": "Vent.",
   "fr": "Ventil.",
   "it": "Ventola",
   "ja": "ファン",
@@ -212,7 +212,7 @@
   "ko": "필라",
   "pt": "Fil.",
   "ru": "Нить",
-  "tr": "Fil.",
+  "tr": "Filam.",
   "zh": "耗材"
  },
  "Firmware restart": {
@@ -224,7 +224,7 @@
   "ko": "펌웨어 재시작",
   "pt": "Reiniciar firmware",
   "ru": "Перезапуск прошивки",
-  "tr": "Firmware yeniden başlat",
+  "tr": "Firmware'i yeniden başlat",
   "zh": "重启固件"
  },
  "Flow": {
@@ -267,10 +267,10 @@
   "de": "Heizt",
   "es": "Calentando",
   "fr": "Chauffe",
-  "it": "Riscaldo",
+  "it": "Riscaldamento",
   "ja": "加熱中",
   "ko": "가열 중",
-  "pt": "Aquecendo",
+  "pt": "A aquecer",
   "ru": "Нагрев",
   "tr": "Isınıyor",
   "zh": "加热中"
@@ -333,7 +333,7 @@
   "pt": "Hyperlapse",
   "ru": "Гиперлапс",
   "tr": "Hyperlapse",
-  "zh": "延时摄影"
+  "zh": "超延时"
  },
  "Idle": {
   "de": "Bereit",
@@ -580,8 +580,8 @@
   "es": "Vent. pieza",
   "fr": "Ventil. pièce",
   "it": "Ventola pezzo",
-  "ja": "パーツファン",
-  "ko": "부품 팬",
+  "ja": "パーツ冷却ファン",
+  "ko": "파트 팬",
   "pt": "Vent. peça",
   "ru": "Вент. детали",
   "tr": "Parça fanı",
@@ -591,7 +591,7 @@
   "de": "Teile",
   "es": "Piezas",
   "fr": "Pièces",
-  "it": "Parti",
+  "it": "Pezzi",
   "ja": "パーツ",
   "ko": "부품",
   "pt": "Peças",
@@ -601,7 +601,7 @@
  },
  "Pause": {
   "de": "Pause",
-  "es": "Pausa",
+  "es": "Pausar",
   "fr": "Pause",
   "it": "Pausa",
   "ja": "一時停止",
@@ -715,7 +715,7 @@
   "ja": "範囲",
   "ko": "범위",
   "pt": "Intervalo",
-  "ru": "Разброс",
+  "ru": "Диапазон",
   "tr": "Aralık",
   "zh": "范围"
  },
@@ -843,7 +843,7 @@
   "de": "Gestoppt",
   "es": "Detenido",
   "fr": "Arrêté",
-  "it": "Fermato",
+  "it": "Fermata",
   "ja": "停止中",
   "ko": "정지됨",
   "pt": "Parado",
@@ -896,7 +896,7 @@
   "ko": "타임랩스",
   "pt": "Timelapse",
   "ru": "Таймлапс",
-  "tr": "Hızlandırılmış",
+  "tr": "Hızlandırılmış çekim",
   "zh": "延时摄影"
  },
  "Tune": {
@@ -916,12 +916,12 @@
   "es": "Ajustes",
   "fr": "Réglages",
   "it": "Regolazioni",
-  "ja": "チューニング",
-  "ko": "튜닝",
+  "ja": "調整",
+  "ko": "조정",
   "pt": "Ajustes",
   "ru": "Настройка",
   "tr": "Ayarlar",
-  "zh": "调校"
+  "zh": "调整"
  },
  "confirm?": {
   "de": "bestätigen?",

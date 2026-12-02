@@ -1,79 +1,107 @@
-<div dir="rtl">
+<!-- markdownlint-disable-next-line MD041 -->
+[English](README.md) | **العربية** | [简体中文](README.zh.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Français](README.fr.md) | [Türkçe](README.tr.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Português](README.pt.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-[English](README.md) | **العربية**
+<div dir="rtl">
 
 # كليبر لطابعة Ender 3 V3 SE مع الشاشة الأصلية
 
 نسخة من كليبر تدعم شاشة طابعة Creality Ender 3 V3 SE الأصلية دعمًا كاملًا، دون أي تعديل على العتاد.
-هذا المستودع مشتق من [jpcurti/ender3-v3-se-klipper-with-display](https://github.com/jpcurti/ender3-v3-se-klipper-with-display)،
-ويضيف واجهة معاد تصميمها، ودعم اللغة العربية، وقائمة أدوات على غرار Fluidd، واتصالًا أسرع بالشاشة.
+واجهة معاد تصميمها بـ12 لغة، وقائمة أدوات على غرار Fluidd، واتصال سريع ومنظّم بالشاشة.
+مشتقة من [jpcurti/ender3-v3-se-klipper-with-display](https://github.com/jpcurti/ender3-v3-se-klipper-with-display).
+الموقع: [24bit192khz.github.io/ender3-v3-se-klipper-with-display](https://24bit192khz.github.io/ender3-v3-se-klipper-with-display/ar/)
 
-## المزايا
+![الشاشة أثناء الطباعة، مرسومة من مخرجات البرنامج](e3v3se_docs/images/demo-ar.gif)
 
-- شاشة إقلاع بالأسلوب نفسه بدل الموجة الزرقاء من Creality
-- صفحات رئيسية وطباعة ومعاينة ملف جديدة، تعرض صورة الملف المصغرة من برنامج التقطيع والوقت والفتيل وبيانات الطبقة
-- معاينة حية للطبقة أثناء الطباعة، وصفحة للقطع لإلغاء قطعة واحدة دون إيقاف الطباعة
-- قائمة «المزيد»: المراوح، وضبط السرعة والتدفق وPressure Advance والسحب، وخريطة السرير ثلاثية الأبعاد،
-  والتصوير المتتابع، وسجل الطباعة، والطرفية، ومعلومات النظام
-- الإنجليزية مع لغة ثانية: العربية (من اليمين إلى اليسار) أو أي لغة تدعمها Creality (الصينية والألمانية والروسية
-  والفرنسية والتركية والإسبانية والإيطالية والبرتغالية واليابانية والكورية)؛ تُسأل عن اللغة مرة واحدة عند أول تشغيل ثم تُحفظ
-- تُرسم الصفحات من صور مخزنة في الشاشة، ويُضبط الإرسال بردود الشاشة نفسها، فلا تظهر صفحات ناقصة أو وميض
-- اتصال اختياري بسرعة 230400 baud يُتفاوض عليه عند كل تشغيل، ويتعافى تلقائيًا بعد انقطاع الكهرباء
-- يعمل مع ملف الشاشة الأصلي وبرنامج اللوحة الأصلي بسرعة أقل؛ أما ملف الشاشة وبرنامج اللوحة من هذا المستودع
-  فيتيحان التصميم الكامل والسرعة القصوى
+*رُسمت من المخرجات الحقيقية للبرنامج بنموذج الشاشة في بيئة الاختبار؛ سيُضاف تسجيل بالكاميرا لاحقًا.*
 
 ## التثبيت
 
-أمر واحد يثبت كليبر (هذه النسخة) وMoonraker وFluidd ويضيف إعدادات الشاشة.
+لينكس و Raspberry Pi و Proxmox:
 
-| النظام | الأمر |
-| --- | --- |
-| Raspberry Pi OS و Debian و Ubuntu و Armbian | <code dir="ltr">curl -fsSL https://raw.githubusercontent.com/24bit192kHz/ender3-v3-se-klipper-with-display/master/scripts/e3v3se/get.sh &#124; bash</code> |
-| خادم Proxmox VE (ينشئ حاوية LXC) | الأمر نفسه، بصلاحية root على الخادم |
-| توزيعات لينكس الأخرى (Arch و Fedora و openSUSE و Alpine) | الأمر نفسه؛ يستخدم Docker Compose |
-| ويندوز 10/11 (WSL2 و usbipd) | <code dir="ltr">irm https://raw.githubusercontent.com/24bit192kHz/ender3-v3-se-klipper-with-display/master/scripts/e3v3se/get.ps1 &#124; iex</code> (في PowerShell بصلاحية المسؤول) |
+<div dir="ltr">
 
-بعدها تجد Fluidd على العنوان <span dir="ltr">`http://<host>/`</span>. إذا كان كليبر مثبتًا مسبقًا (مثلًا عبر KIAUH)
-يُحوَّل إلى هذا المستودع، ويُحتفظ بملف `printer.cfg` الموجود وتُضاف إليه الأقسام الناقصة فقط.
-لاختيار طريقة التثبيت بنفسك استخدم <span dir="ltr">`E3V3SE_METHOD=native|docker|lxc`</span>.
+```sh
+curl -fsSL 24bit192khz.github.io/e3v3se|bash
+```
 
-لا يستطيع macOS تمرير منفذ USB الخاص بالطابعة إلى كليبر؛ استخدم Raspberry Pi أو أي جهاز لينكس.
+</div>
+
+ويندوز 10/11 (PowerShell بصلاحية المسؤول):
+
+<div dir="ltr">
+
+```powershell
+irm 24bit192khz.github.io/e3v3se/w|iex
+```
+
+</div>
+
+يثبّت الأمر كليبر (هذه النسخة) و Moonraker و Fluidd ويضيف إعدادات الشاشة. بعدها تجد Fluidd على
+العنوان <span dir="ltr">`http://<host>/`</span>.
+
+- Debian و Ubuntu و Raspberry Pi OS و Armbian: تثبيت مباشر. إذا كان كليبر مثبتًا مسبقًا (مثلًا عبر
+  KIAUH) يُحوَّل إلى هذا المستودع، ويُحتفظ بملف `printer.cfg` الموجود.
+- خادم Proxmox VE: حاوية LXC جديدة بنظام Debian مع منفذ USB الخاص بالطابعة.
+- توزيعات لينكس الأخرى (Arch و Fedora و openSUSE و Alpine و Rocky): عبر Docker Compose.
+- ويندوز: WSL2 مع Debian، ويُمرَّر منفذ USB الخاص بالطابعة عبر usbipd-win. يطلب ويندوز إعادة تشغيل
+  واحدة؛ بعدها شغّل الأمر نفسه مرة أخرى.
+- لا يستطيع macOS ولا أنظمة BSD تشغيل برنامج كليبر على الحاسوب؛ استخدم Raspberry Pi أو أي جهاز لينكس.
+
+لاختيار طريقة التثبيت بنفسك استخدم <span dir="ltr">`E3V3SE_METHOD=native|docker|lxc`</span>. السكربتات:
+[scripts/e3v3se](scripts/e3v3se) و [docker/e3v3se](docker/e3v3se).
+
+## المزايا
+
+- صفحات رئيسية وطباعة ومعاينة ملفات معاد تصميمها، تعرض صورة الملف المصغرة من برنامج التقطيع والوقت والفتيل
+  وبيانات الطبقة
+- معاينة حية للطبقة أثناء الطباعة، وصفحة للأجزاء لإلغاء جزء واحد (exclude object)
+- قائمة «المزيد»: المراوح، وضبط السرعة والتدفق و Pressure Advance والسحب، وخريطة السرير ثلاثية
+  الأبعاد، والتصوير المتسارع، وسجل الطباعة، والرسائل، ومعلومات النظام
+- الإنجليزية مع إحدى هذه اللغات: العربية (من اليمين إلى اليسار)، والصينية، والألمانية، والروسية،
+  والفرنسية، والتركية، والإسبانية، والإيطالية، والبرتغالية، واليابانية، والكورية. تُسأل عن اللغة
+  مرة واحدة عند أول تشغيل ثم تُحفظ
+- شاشة إقلاع بالأسلوب نفسه بدل الموجة الزرقاء من Creality
+- تُرسم الصفحات من صور مخزنة في الشاشة، ويُنظَّم الإرسال بردود الشاشة نفسها: لا صفحات ناقصة ولا وميض
+- اتصال بالشاشة بسرعة 230400 baud يُتفاوض عليه عند كل تشغيل، ويتعافى تلقائيًا بعد انقطاع الكهرباء
+- يعمل أيضًا مع ملف شاشة Creality وبرنامج اللوحة الأصلي، لكن بسرعة أقل
 
 ## برنامج اللوحة الأم
 
 حمّله من [صفحة الإصدارات](https://github.com/24bit192kHz/ender3-v3-se-klipper-with-display/releases).
-تعرف نوع لوحتك من <span dir="ltr">`Control > Info > Hardware version`</span> في البرنامج الأصلي، أو من الملصق على اللوحة.
+تعرف إصدار لوحتك من <span dir="ltr">`Control > Info > Hardware version`</span> في البرنامج الأصلي، أو من
+الملصق على اللوحة.
 
 | اللوحة | المعالج | الملف | مكانه في بطاقة الذاكرة |
 | --- | --- | --- | --- |
-| CR4NS200320C13 | STM32F103، محمل إقلاع 28 KiB | `klipper-c13.bin` | جذر البطاقة |
-| CR4NS200320C14 | STM32F401، محمل إقلاع 64 KiB | `klipper-c14.bin` | مجلد `STM32F4_UPDATE` |
+| CR4NS200320C13 | STM32F103، محمّل إقلاع 28 KiB | `klipper-c13.bin` | جذر البطاقة |
+| CR4NS200320C14 | STM32F401، محمّل إقلاع 64 KiB | `klipper-c14.bin` | مجلد `STM32F4_UPDATE` |
 
 غيّر اسم الملف إلى اسم لم تستخدمه اللوحة من قبل (مثل `fw-20261202.bin`)، وانسخه إلى بطاقة microSD
 بنظام FAT32، ثم ضع البطاقة وشغّل الطابعة. يستغرق التحديث نحو دقيقة.
 
-**عبر USB (لوحة C13):** مع بقاء بطاقة microSD بنظام FAT32 داخل الطابعة، يكتب كليبر البرنامج إلى البطاقة،
-ويثبّته محمّل الإقلاع عند التشغيل التالي:
+عبر USB (لوحة C13)، مع بقاء بطاقة microSD بنظام FAT32 داخل الطابعة:
 
 <div dir="ltr">
 
 ```sh
 sudo systemctl stop klipper
 ~/klipper/scripts/flash-sdcard.sh -f klipper-c13.bin /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0 creality-ender3-v3-se-c13
-# أطفئ الطابعة وشغّلها، ثم: sudo systemctl start klipper
 ```
 
 </div>
 
-لم يُجرَّب بعد على لوحة C14.
+ثم أطفئ الطابعة وشغّلها، ونفّذ <span dir="ltr">`sudo systemctl start klipper`</span>.
 
-يكبّر هذا البرنامج ذاكرة جسر الشاشة من 192 إلى 255 بايت ويبلغ كليبر بحجمها، فيرسل كليبر إلى الشاشة
-بالسرعة الكاملة ويفعّل 230400 baud.
+يكبّر هذا البرنامج ذاكرة جسر الشاشة من 192 إلى 255 بايت ويبلغ كليبر بحجمها، فيستخدم كليبر الشاشة
+بسرعتها الكاملة. لبنائه بنفسك استخدم `make menuconfig` مع `test/configs/displayv3se.config` (لوحة C13)
+أو `test/configs/displayv3se-c14.config` (لوحة C14).
 
-## ملف الشاشة (اختياري)
+## ملف الشاشة
 
-الصفحات الجديدة تحتاج ملف شاشة من صفحة الإصدار، ملف لكل لغة ثانية: `tjc-ar.tft` للعربية، و`tjc-de.tft` للألمانية، وهكذا لباقي اللغات. ثبّته من كليبر والطابعة متوقفة
-(نحو 18 دقيقة):
+تحتاج الصفحات الجديدة ملف شاشة من صفحة الإصدار، ملف لكل لغة ثانية: `tjc-ar.tft` و `tjc-zh.tft`
+و `tjc-de.tft` و `tjc-ru.tft` و `tjc-fr.tft` و `tjc-tr.tft` و `tjc-es.tft` و `tjc-it.tft`
+و `tjc-pt.tft` و `tjc-ja.tft` و `tjc-ko.tft`. يحوي كل ملف الإنجليزية وتلك اللغة وتسميات Creality
+الأصلية لها. ثبّته من كليبر والطابعة خاملة (نحو 18 دقيقة):
 
 <div dir="ltr">
 
@@ -83,9 +111,9 @@ DISPLAY_FLASH FILE=~/printer_data/config/tjc-ar.tft
 
 </div>
 
-أو انسخه إلى `TJC_SET/tjc.tft` في بطاقة microSD داخل منفذ الشاشة، ثم أضف <span dir="ltr">`custom_tft: True`</span> و<span dir="ltr">`custom_tft_language`</span> بلغة الملف (الافتراضي arabic).
-ملف Creality الأصلي يعيد الشكل الأصلي. لبناء الملف بنفسك من ملف Creality الرسمي V1.1.0 راجع
-[scripts/e3v3se_tft](scripts/e3v3se_tft).
+أو انسخه إلى `TJC_SET/tjc.tft` في بطاقة microSD داخل منفذ الشاشة. ثم اضبط
+<span dir="ltr">`custom_tft: True`</span> و `custom_tft_language`. ملف Creality الرسمي يعيد الشكل
+الأصلي. لبناء الملف بنفسك راجع [scripts/e3v3se_tft](scripts/e3v3se_tft).
 
 ## الإعدادات
 
@@ -94,6 +122,7 @@ DISPLAY_FLASH FILE=~/printer_data/config/tjc-ar.tft
 ```ini
 [e3v3se_display]
 custom_tft: True
+custom_tft_language: arabic
 
 [save_variables]
 filename: ~/printer_data/config/variables.cfg
@@ -103,52 +132,71 @@ filename: ~/printer_data/config/variables.cfg
 
 | الخيار | الافتراضي | الوصف |
 | --- | --- | --- |
-| `custom_tft` | `False` | استخدام الصفحات المخزنة في ملف الشاشة الجديد (التصميم الجديد والعربية) |
+| `custom_tft` | `False` | استخدام الصفحات المخزنة في ملف الشاشة المخصص |
 | `custom_tft_language` | `arabic` | اللغة الثانية لملف الشاشة المثبَّت: arabic أو chinese أو german أو russian أو french أو turkish أو spanish أو italian أو portuguese أو japanese أو korean |
-| `fast_baud` | `230400` مع برنامج 255 بايت | سرعة اتصال الشاشة؛ القيمة `0` تبقيها 115200 |
+| `fast_baud` | `230400` مع هذا البرنامج | سرعة اتصال الشاشة؛ القيمة `0` تبقيها 115200 |
 | `bridge_query_time` | `0.005` | الفاصل بين نقل ردود الشاشة، بالثواني |
-| `bridge_buffer` | يُقرأ من اللوحة | فقط للوحات ببرنامج 255 بايت لا يبلغ عن حجمه |
-| `language` | `english` | لغة ملف الشاشة الأصلي |
+| `bridge_buffer` | يُقرأ من اللوحة | فقط لإصدارات 255 بايت التي لا تبلغ عن حجمها |
+| `language` | `english` | لغة ملف شاشة Creality (دون `custom_tft`) |
 | `logging` | `False` | سجل مفصل لاتصال الشاشة |
 
+يحفظ <span dir="ltr">`[save_variables]`</span> اللغة المختارة وسرعة الاتصال. ماكرو القوائم: أقسام
+<span dir="ltr">`[e3v3se_display MACRO1]`</span> فيها `label` و `gcode` و `icon` اختياري؛ تظهر في
+«متفرقات» و«المزيد > الماكروهات».
+
 الأوامر: <span dir="ltr">`DISPLAY_LANGUAGE LANG=en|ar|ask`</span> و<span dir="ltr">`DISPLAY_FLASH FILE=`</span>
-و<span dir="ltr">`DISPLAY_SHOW PAGE=`</span> و`DISPLAY_TX` و`DISPLAY_REDRAW`.
+و<span dir="ltr">`DISPLAY_SHOW PAGE=`</span> (رسم صفحة دون ضغط الأزرار) و `DISPLAY_TX` (إحصاءات الاتصال)
+و `DISPLAY_REDRAW`.
 
 ## الأداء
 
-الزمن الوسيط من الطلب حتى اكتمال رسم الصفحة، مقيسًا على الشاشة (لوحة C13، برنامج 255 بايت، 230400 baud،
-ملف الشاشة الجديد):
+الزمن الوسيط من الطلب حتى اكتمال رسم الصفحة، مقيسًا على الشاشة (لوحة C13، هذا البرنامج، 230400 baud،
+ملف الشاشة المخصص):
 
 | الصفحة | الزمن |
 | --- | --- |
-| القطع | 61 ms |
+| الأجزاء | 61 ms |
 | النظام | 72 ms |
 | الرئيسية | 75 ms |
 | المزيد | 82 ms |
 | الطباعة ومعاينة الملف | 91-93 ms |
-| الماكرو | 129 ms |
+| الماكروهات | 129 ms |
 | السجل | 154 ms |
-| خريطة السرير ثلاثية الأبعاد | 169 ms |
+| خريطة السرير (ثلاثية الأبعاد) | 169 ms |
 
-مع البرنامج الأصلي وملف الشاشة الأصلي تستغرق الصفحات 0.2 إلى 0.7 ثانية.
+مع برنامج اللوحة الأصلي وملف شاشة Creality تستغرق الصفحات 0.2 إلى 0.7 ثانية. أثناء الطباعة يُحدّ
+إرسال الشاشة بـ40 بايت كل 10 ms حتى لا يزاحم أوامر الحركة.
 
 ## ما الذي اختُبر
 
 | الجزء | الحالة |
 | --- | --- |
-| برنامج الشاشة وملف الشاشة واتصال 230400 والتعافي بعد انقطاع الكهرباء | على طابعة بلوحة C13 تعمل ببرنامج الإصدار |
-| ملف `klipper-c13.bin` في الإصدار | ثُبّت عبر USB بأداة `flash-sdcard.sh`، ويقرأ البرنامج حجم الذاكرة من اللوحة |
-| تحديث ملف الشاشة عبر USB (`DISPLAY_FLASH`) | جُرّب والاتصال على 230400: انتقل إلى 115200 وثبّت الملف ثم عاد إلى 230400 |
-| سلوك البرنامج الأصلي | على الطابعة نفسها مع تعطيل الذاكرة الكبيرة برمجيًا (48 بايت كل 10 ms، و115200) |
-| ملف `klipper-c14.bin` | مبني من هذا المصدر ولم يُثبَّت بعد |
-| أمر التثبيت على لينكس | جُرّب في حاويات جديدة (دون طابعة): Proxmox LXC و Debian 13 و Ubuntu 24.04 (تثبيت مباشر)، و Fedora 44 و openSUSE 16 و Arch و Alpine 3.24 و Rocky 10 (عبر Docker) |
-| أمر التثبيت على BSD | FreeBSD 15.1: يتوقف برسالة واضحة (برنامج كليبر على الحاسوب يحتاج لينكس) |
-| ويندوز (WSL2 و usbipd) | ويندوز 10 الأقدم من الإصدار 19044.2311: يتوقف ويطلب تحديث ويندوز. ويندوز 11 24H2 و tiny11 (دون متجر ولا winget)، تثبيت جديد دون طابعة: يفعّل الميزات ويطلب إعادة التشغيل، ثم يثبّت WSL و Debian و usbipd-win وكليبر و Moonraker و Fluidd بالأمر نفسه؛ يعمل Fluidd على http://localhost/ |
+| برنامج الشاشة وملف الشاشة واتصال 230400 والتعافي بعد انقطاع الكهرباء | على طابعة بلوحة C13 وبرنامج الإصدار |
+| `klipper-c13.bin` | ثُبّت عبر USB؛ ويقرأ البرنامج حجم الذاكرة من اللوحة |
+| تحديث ملف الشاشة (`DISPLAY_FLASH`) | ثُبّت والاتصال على 230400؛ وفُحص الملفان العربي والروسي على الشاشة |
+| البرنامج الأصلي | على الطابعة نفسها مع تعطيل الذاكرة الكبيرة برمجيًا |
+| `klipper-c14.bin` | مبني من هذا المصدر ولم يُثبَّت بعد |
+| أمر التثبيت، لينكس | حاويات جديدة دون طابعة: Debian 13 (Proxmox LXC) و Ubuntu 24.04 و Fedora 44 و openSUSE 16 و Arch و Alpine 3.24 و Rocky 10؛ وحُوّل تثبيت قائم من المشروع الأصلي |
+| أمر التثبيت، ويندوز | ويندوز 11 24H2 و tiny11، تثبيت جديد دون طابعة؛ ويُطلب من ويندوز 10 الأقدم من الإصدار 19044.2311 التحديث |
+| أمر التثبيت، BSD | يتوقف FreeBSD 15.1 برسالة واضحة |
 
-## الترخيص
+الملاحظات مرحب بها في صفحة issues.
+
+## التطوير
+
+- اختبارات دون اتصال على نموذج للشاشة بدقة البكسل: `test/e3v3se_display/run_all.sh`
+- مولّد ملف الشاشة والترجمات: [scripts/e3v3se_tft](scripts/e3v3se_tft)
+- صور العرض المتحركة والموقع: [scripts/e3v3se_site](scripts/e3v3se_site)
+- برنامج الشاشة: `klippy/extras/e3v3se_display.py` و `TJC3224.py` و `fl_more.py` و `rd_job.py` و `rd_layers.py`
+- ملاحظات للمساهمين ووكلاء البرمجة: [AGENTS.md](AGENTS.md)
+
+## الشكر والترخيص
 
 مبني على [Klipper](https://www.klipper3d.org/) ودعم الشاشة من [jpcurti](https://github.com/jpcurti/ender3-v3-se-klipper-with-display)
-وإعدادات [0xD34D](https://github.com/0xD34D/ender3-v3-se-klipper-config). الترخيص GPLv3، راجع [COPYING](COPYING).
-الخط: IBM Plex Sans Arabic (رخصة SIL Open Font License 1.1).
+والجسر التسلسلي من E4ST2W3ST وإعدادات [0xD34D](https://github.com/0xD34D/ender3-v3-se-klipper-config).
+الترخيص GPLv3، راجع [COPYING](COPYING). يستخدم مولّد ملف الشاشة شيفرة صيغة TJC من naedioba و Clark
+Scheff و Max Zuidberg (GPLv3) وخطوط IBM Plex Sans (رخصة SIL Open Font License 1.1؛ وأعيدت تسمية
+النسخ المقتطعة الصينية واليابانية والكورية إلى E3V3SE Sans كما تشترط الرخصة). يحوي ملف الشاشة المخصص
+برنامج شاشة Creality وخطوطها دون تعديل. الترجمات مرحب بها عبر pull requests.
 
 </div>
