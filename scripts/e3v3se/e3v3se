@@ -186,9 +186,11 @@ REL=""
 release() {   # downloads manifest of the newest release into $STATE/manifest.json, sets REL (tag)
     [ -n "$REL" ] && return 0
     REL=$(curl -fsSL "https://api.github.com/repos/$GH_REPO/releases?per_page=10" | python3 -c '
-import json, sys
+import json, os, sys
 for r in json.load(sys.stdin):
     t = r["tag_name"]
+    if r["prerelease"] and os.environ.get("E3V3SE_PRERELEASE") != "1":
+        continue                        # releases still in testing: only on request
     if (t.startswith("e3v3se-") or t.startswith("v20")) and any(a["name"] == "manifest.json" for a in r["assets"]):
         print(r["tag_name"]); break' 2>/dev/null)
     [ -n "$REL" ] || { warn "No release with a manifest found on GitHub"; return 1; }

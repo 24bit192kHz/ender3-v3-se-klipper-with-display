@@ -101,7 +101,7 @@ echo 'klipper ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/klipper && chmod 0440 /et
 curl -fsSL '$RAW/scripts/e3v3se/e3v3se' -o /home/klipper/.e3v3se-run && chown klipper: /home/klipper/.e3v3se-run"
 pct exec "$CTID" -- su - klipper -c "E3V3SE_LANG='$E3V3SE_LANG' E3V3SE_SCREEN='${E3V3SE_SCREEN:-}' \
     E3V3SE_FIRMWARE='${E3V3SE_FIRMWARE:-}' E3V3SE_NO_PRINTER='${E3V3SE_NO_PRINTER:-}' \
-    E3V3SE_BRANCH='${E3V3SE_BRANCH:-}' E3V3SE_REPO='${E3V3SE_REPO:-}' bash ~/.e3v3se-run install"
+    E3V3SE_BRANCH='${E3V3SE_BRANCH:-}' E3V3SE_REPO='${E3V3SE_REPO:-}' E3V3SE_PRERELEASE='${E3V3SE_PRERELEASE:-}' bash ~/.e3v3se-run install"
 rc=$?
 ip=$(pct exec "$CTID" -- hostname -I | awk '{print $1}')
 echo

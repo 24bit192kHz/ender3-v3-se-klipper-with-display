@@ -105,7 +105,7 @@ Start-ScheduledTask -TaskName 'Klipper WSL'
 Start-Sleep -Seconds 5
 
 Say 'Klipper, Moonraker, Fluidd'
-$pass = "E3V3SE_LANG='$env:E3V3SE_LANG' E3V3SE_SCREEN='$env:E3V3SE_SCREEN' E3V3SE_FIRMWARE='$env:E3V3SE_FIRMWARE' E3V3SE_NO_PRINTER='$env:E3V3SE_NO_PRINTER'"
+$pass = "E3V3SE_LANG='$env:E3V3SE_LANG' E3V3SE_SCREEN='$env:E3V3SE_SCREEN' E3V3SE_FIRMWARE='$env:E3V3SE_FIRMWARE' E3V3SE_NO_PRINTER='$env:E3V3SE_NO_PRINTER' E3V3SE_PRERELEASE='$env:E3V3SE_PRERELEASE'"
 & $Wsl -d $Distro -u klipper -- bash -lc "curl -fsSL $Raw/scripts/e3v3se/e3v3se -o ~/.e3v3se-run && $pass bash ~/.e3v3se-run install"
 if ($LASTEXITCODE -ne 0) { throw 'Install inside WSL failed (see the output above).' }
 

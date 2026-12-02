@@ -20,7 +20,8 @@ no() { printf 'Not supported: %s.\nSupported: %s.\nA Raspberry Pi (any model wit
 [ "$(uname -s)" = Linux ] || no "$(uname -s)"
 [ -e /proc/sys/fs/binfmt_misc/WSLInterop ] && ! command -v systemctl >/dev/null && no "WSL without systemd (use the Windows installer)"
 pass=(E3V3SE_LANG="${E3V3SE_LANG:-}" E3V3SE_SCREEN="${E3V3SE_SCREEN:-}" E3V3SE_FIRMWARE="${E3V3SE_FIRMWARE:-}"
-      E3V3SE_NO_PRINTER="${E3V3SE_NO_PRINTER:-}" E3V3SE_BRANCH="$BRANCH" E3V3SE_REPO="${E3V3SE_REPO:-}")
+      E3V3SE_NO_PRINTER="${E3V3SE_NO_PRINTER:-}" E3V3SE_BRANCH="$BRANCH" E3V3SE_REPO="${E3V3SE_REPO:-}"
+      E3V3SE_PRERELEASE="${E3V3SE_PRERELEASE:-}")
 
 if command -v pveversion >/dev/null 2>&1; then
     [ "$(id -u)" -eq 0 ] || { echo "Run as root on the Proxmox host."; exit 1; }
