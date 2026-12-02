@@ -68,16 +68,23 @@ $setup -replace "`r", '' | & $Wsl -d $Distro -u root -- bash -s
 & $Wsl --terminate $Distro | Out-Null
 
 Say 'USB forwarding (usbipd-win)'
-if (-not (Get-Command usbipd -ErrorAction SilentlyContinue)) {
-    winget install --exact --id dorssel.usbipd-win --silent --accept-package-agreements --accept-source-agreements
-    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+# from the official GitHub release (winget is missing on LTSC, Enterprise and tiny11 images)
+$Usbipd = Join-Path $env:ProgramFiles 'usbipd-win\usbipd.exe'
+if (-not (Test-Path $Usbipd)) {
+    $rel = Invoke-RestMethod https://api.github.com/repos/dorssel/usbipd-win/releases/latest -ErrorAction Stop
+    $msi = ($rel.assets | Where-Object { $_.name -like '*_x64.msi' } | Select-Object -First 1).browser_download_url
+    $tmp = Join-Path $env:TEMP 'usbipd-win.msi'
+    Invoke-WebRequest -UseBasicParsing $msi -OutFile $tmp -ErrorAction Stop
+    Start-Process msiexec.exe -ArgumentList "/i `"$tmp`" /qn /norestart" -Wait
+    Remove-Item $tmp -ErrorAction SilentlyContinue
+    if (-not (Test-Path $Usbipd)) { throw 'usbipd-win could not be installed.' }
 }
-$line = usbipd list | Select-String '1a86:7523' | Select-Object -First 1
+$line = & $Usbipd list | Select-String '1a86:7523' | Select-Object -First 1
 if ($line) {
     $busid = ($line.ToString().Trim() -split '\s+')[0]
-    usbipd bind --busid $busid --force | Out-Null
+    & $Usbipd bind --busid $busid --force | Out-Null
     # keep the printer attached to WSL across unplugs and reboots
-    $act = New-ScheduledTaskAction -Execute 'usbipd.exe' -Argument "attach --wsl --busid $busid --auto-attach"
+    $act = New-ScheduledTaskAction -Execute $Usbipd -Argument "attach --wsl --busid $busid --auto-attach"
     $trg = New-ScheduledTaskTrigger -AtLogOn
     Register-ScheduledTask -TaskName 'Klipper printer USB' -Action $act -Trigger $trg -RunLevel Highest -Force -ErrorAction Stop | Out-Null
     Start-ScheduledTask -TaskName 'Klipper printer USB'
