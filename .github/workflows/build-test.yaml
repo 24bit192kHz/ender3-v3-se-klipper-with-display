@@ -2,6 +2,11 @@
 name: Build test
 on: [push, pull_request]
 
+# a newer push makes the running build pointless: cancel it and free the runner
+concurrency:
+  group: build-test-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: [self-hosted, e3v3se]
@@ -11,7 +16,8 @@ jobs:
         - /home/runner/ccache:/ccache
     env:
       DEBIAN_FRONTEND: noninteractive
-      MAKEFLAGS: -j12
+      MAKEFLAGS: -j2
+      CI_PARALLEL: 12
     steps:
     - uses: actions/checkout@v5
 

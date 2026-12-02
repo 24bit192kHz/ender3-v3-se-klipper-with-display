@@ -47,8 +47,9 @@ finish_test check_whitespace "Check whitespace"
 DICTDIR=${BUILD_DIR}/dict
 mkdir -p ${DICTDIR}
 
-for TARGET in test/configs/*.config ; do
-    start_test mcu_compile "$TARGET"
+build_target() {
+    # one MCU config, in the current directory
+    TARGET=$1
     make clean
     make distclean
     unset CC
@@ -57,9 +58,36 @@ for TARGET in test/configs/*.config ; do
     make V=1
     size out/*.elf
     ./scripts/check-software-div.sh .config out/*.elf
-    finish_test mcu_compile "$TARGET"
     cp out/klipper.dict ${DICTDIR}/$(basename ${TARGET} .config).dict
-done
+}
+
+if [ "${CI_PARALLEL:-1}" -gt 1 ]; then
+    # build the configs side by side, each in its own copy of the tree
+    PARDIR=$(mktemp -d)
+    export DICTDIR PARDIR MAIN_DIR
+    export -f build_target
+    ls test/configs/*.config | xargs -P ${CI_PARALLEL} -I{} bash -c '
+        T={}; N=$(basename $T .config); W=${PARDIR}/$N; mkdir -p $W
+        tar -C ${MAIN_DIR} --exclude=./.git --exclude=./ci_build --exclude=./out -cf - . | tar -C $W -xf -
+        if (cd $W && build_target $T) > ${PARDIR}/$N.log 2>&1; then echo ok > ${PARDIR}/$N.ok; fi
+        rm -rf $W'
+    FAILED=0
+    for TARGET in test/configs/*.config ; do
+        N=$(basename ${TARGET} .config)
+        start_test mcu_compile "$TARGET"
+        cat ${PARDIR}/$N.log
+        finish_test mcu_compile "$TARGET"
+        [ -f ${PARDIR}/$N.ok ] || { echo "FAILED: $TARGET"; FAILED=1; }
+    done
+    rm -rf ${PARDIR}
+    [ $FAILED -eq 0 ]
+else
+    for TARGET in test/configs/*.config ; do
+        start_test mcu_compile "$TARGET"
+        build_target ${TARGET}
+        finish_test mcu_compile "$TARGET"
+    done
+fi
 
 
 ######################################################################
@@ -73,5 +101,18 @@ finish_test klippy "Test klippy import (Python3)"
 
 
 start_test klippy "Test invoke klippy (Python3)"
-$PYTHON scripts/test_klippy.py -d ${DICTDIR} test/klippy/*.test
+if [ "${CI_PARALLEL:-1}" -gt 1 ]; then
+    # tests write fixed temp files in the current directory: one tree copy per batch
+    PARDIR=$(mktemp -d)
+    export PARDIR MAIN_DIR PYTHON DICTDIR
+    ls test/klippy/*.test | xargs -P ${CI_PARALLEL} -n 3 bash -c '
+        W=$(mktemp -d -p ${PARDIR})
+        tar -C ${MAIN_DIR} --exclude=./.git --exclude=./ci_build --exclude=./out -cf - . | tar -C $W -xf -
+        cd $W && $PYTHON scripts/test_klippy.py -d ${DICTDIR} "$@"' _
+    RES=$?
+    rm -rf ${PARDIR}
+    [ $RES -eq 0 ]
+else
+    $PYTHON scripts/test_klippy.py -d ${DICTDIR} test/klippy/*.test
+fi
 finish_test klippy "Test invoke klippy (Python3)"
