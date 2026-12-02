@@ -28,4 +28,13 @@ CFG
     touch config/variables.cfg
 fi
 chmod -R a+rwX config
+# printer device: PRINTER_SERIAL or the CH340 by-id path; without it the stack starts and waits
+serial=${PRINTER_SERIAL:-$(ls /dev/serial/by-id/usb-1a86_USB_Serial* 2>/dev/null | head -1 || true)}
+if [ -n "$serial" ]; then
+    printf 'services:\n  klipper:\n    devices:\n      - %s:/dev/printer\n' "$serial" > docker-compose.override.yml
+    echo "printer: $serial"
+else
+    rm -f docker-compose.override.yml
+    echo "printer not found on USB: plug it in, then run ./setup.sh and docker compose up -d again"
+fi
 echo "config ready; start with: docker compose up -d"

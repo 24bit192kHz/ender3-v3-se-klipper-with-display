@@ -1,6 +1,6 @@
 # Klipper (this fork) + Moonraker + Fluidd for the Ender 3 V3 SE.
 #   cd docker/e3v3se && docker compose up -d      ->  Fluidd on http://<host>/
-# .env options: PRINTER_SERIAL (printer device), FLUIDD_PORT (80), MOONRAKER_PORT (7125).
+# .env options: FLUIDD_PORT (80), MOONRAKER_PORT (7125). Run ./setup.sh first (config + printer device).
 services:
   moonraker:
     image: mkuf/moonraker:latest
@@ -22,8 +22,7 @@ services:
     image: e3v3se-klipper
     restart: unless-stopped
     network_mode: service:moonraker        # the display reads job details from Moonraker on 127.0.0.1
-    devices:
-      - ${PRINTER_SERIAL:-/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0}:/dev/printer
+    # the printer device is added by setup.sh in docker-compose.override.yml when it is plugged in
     group_add:
       - dialout
     volumes:

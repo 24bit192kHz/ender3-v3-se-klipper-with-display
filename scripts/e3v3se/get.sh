@@ -70,12 +70,7 @@ docker)
     if [ -d "$DIR/.git" ]; then git -C "$DIR" pull -q --ff-only; else git clone -q --depth 1 -b "$BRANCH" "$REPO" "$DIR"; fi
     cd "$DIR/docker/e3v3se"
     ./setup.sh
-    serial=${PRINTER_SERIAL:-$(ls /dev/serial/by-id/usb-1a86_USB_Serial* 2>/dev/null | head -1 || true)}
-    if [ -z "$serial" ]; then
-        echo "Printer not found on USB: starting without it. Plug it in, then run: cd $PWD && docker compose up -d"
-        serial=/dev/null
-    fi
-    printf 'PRINTER_SERIAL=%s\nFLUIDD_PORT=%s\nMOONRAKER_PORT=%s\n' "$serial" "${FLUIDD_PORT:-80}" "${MOONRAKER_PORT:-7125}" > .env
+    printf 'FLUIDD_PORT=%s\nMOONRAKER_PORT=%s\n' "${FLUIDD_PORT:-80}" "${MOONRAKER_PORT:-7125}" > .env
     if docker info >/dev/null 2>&1; then docker compose up -d --build; else as_root docker compose up -d --build; fi
     echo "Done. Fluidd: http://$(host_ip):${FLUIDD_PORT:-80}/"
     ;;
