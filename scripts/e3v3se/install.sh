@@ -177,7 +177,8 @@ cat <<EOF
 Done. Fluidd: http://$ip/
 Next:
   1. Flash the board firmware (C13 or C14 .bin from the releases page) with a microSD card.
-  2. Optional, for the redesigned UI and Arabic: copy tjc.tft from the releases page to
-     ~/printer_data/config/ and run  DISPLAY_FLASH FILE=~/printer_data/config/tjc.tft
-     (about 18 minutes, printer idle), then add  custom_tft: True  to [e3v3se_display].
+  2. Optional, for the redesigned UI: copy tjc-<language>.tft (e.g. tjc-ar.tft) from the releases page to
+     ~/printer_data/config/ and run  DISPLAY_FLASH FILE=~/printer_data/config/tjc-ar.tft
+     (about 18 minutes, printer idle), then add  custom_tft: True  and
+     custom_tft_language: arabic (or the file's language) to [e3v3se_display].
 EOF

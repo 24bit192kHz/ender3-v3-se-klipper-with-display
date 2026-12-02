@@ -28,7 +28,9 @@ def _load_custom_pictures():
     # rendered pictures: E3V3SE_PICS=<dir> holding pages/ (render_pages.py) and ar_labels/ (render_labels.py)
     H = _o.environ.get("E3V3SE_PICS", "")
     try:
-        for n, i in _j.load(open(H + "/pages/pages.json")).items(): PICTURES[i] = H + "/pages/%s.png" % n
+        lang2 = _o.environ.get("E3_TFTLANG", "arabic")
+        off = {"russian": 600, "french": 600}.get(lang2, 0)       # same as build.py PAGE_OFFSET
+        for n, i in _j.load(open(H + "/pages/pages.json")).items(): PICTURES[i + off] = H + "/pages/%s.png" % n
         for k, f in _j.load(open(H + "/ar_labels/manifest.json")).items(): PICTURES[int(k)] = f
     except Exception:
         pass

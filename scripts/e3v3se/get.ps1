@@ -15,16 +15,32 @@ $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 if (-not $admin) { throw 'Open PowerShell as administrator and run the command again.' }
 
 Say 'WSL2 and Debian'
-$distros = (wsl.exe --list --quiet 2>$null) -replace "`0", '' | Where-Object { $_ }
-if ($LASTEXITCODE -ne 0 -or -not ($distros -contains $Distro)) {
-    wsl.exe --install --distribution $Distro --no-launch
-    if ($LASTEXITCODE -ne 0) { throw 'WSL install failed. Enable virtualization in the BIOS and retry.' }
-    wsl.exe --list --quiet 2>$null | Out-Null
-    if ($LASTEXITCODE -ne 0) { Write-Host 'Restart Windows, then run the same command again.'; return }
-    $launcher = "$env:LOCALAPPDATA\Microsoft\WindowsApps\debian.exe"
-    if (Test-Path $launcher) { & $launcher install --root }
+# Windows features first (works on every build, unlike old inbox wsl.exe options)
+$restart = $false
+foreach ($f in 'Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform') {
+    $state = (Get-WindowsOptionalFeature -Online -FeatureName $f).State
+    if ($state -ne 'Enabled') {
+        $r = Enable-WindowsOptionalFeature -Online -FeatureName $f -All -NoRestart
+        if ($r.RestartNeeded) { $restart = $true }
+    }
+}
+if ($restart) { Write-Host 'Windows features enabled. Restart Windows, then run the same command again.'; return }
+# current WSL from Microsoft's GitHub release when the inbox wsl.exe is too old (no --version)
+wsl.exe --version *> $null
+if ($LASTEXITCODE -ne 0) {
+    $rel = Invoke-RestMethod https://api.github.com/repos/microsoft/WSL/releases/latest
+    $msi = ($rel.assets | Where-Object { $_.name -like '*x64.msi' } | Select-Object -First 1).browser_download_url
+    $tmp = Join-Path $env:TEMP 'wsl.x64.msi'
+    Invoke-WebRequest -UseBasicParsing $msi -OutFile $tmp
+    Start-Process msiexec.exe -ArgumentList "/i `"$tmp`" /qn /norestart" -Wait
+    Remove-Item $tmp -ErrorAction SilentlyContinue
 }
 wsl.exe --set-default-version 2 | Out-Null
+$distros = (wsl.exe --list --quiet 2>$null) -replace "`0", '' | Where-Object { $_ }
+if (-not ($distros -contains $Distro)) {
+    wsl.exe --install --distribution $Distro --web-download --no-launch
+    if ($LASTEXITCODE -ne 0) { throw 'Debian could not be installed in WSL (see the message above). WSL2 needs virtualization enabled in the BIOS.' }
+}
 
 Say 'User and systemd inside Debian'
 $setup = @'

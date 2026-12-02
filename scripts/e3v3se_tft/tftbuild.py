@@ -33,6 +33,7 @@ def build(stock_path, manifest, out_path):
         raise SystemExit("not the official V1.1.0 stock tjc.tft (sha256 mismatch)")
     t = L.TFT(raw); d = t.d
     want = {int(k): v for k, v in manifest.get("pictures", {}).items()}
+    keep_lo, keep_hi = manifest.get("keep", [0, 0])         # a stock label block left untouched
     for idx in want:
         if idx == BOOT_IDX:
             continue                     # boot picture: replaced in place (240x320, boot flag kept)
@@ -56,7 +57,7 @@ def build(stock_path, manifest, out_path):
             c = L.rle_encode(L.img_to_rgb565(img), w, h)
             e[6], e[7] = w, h
             e[1] = flag
-        elif REUSE_LO <= idx < REUSE_HI:
+        elif REUSE_LO <= idx < REUSE_HI and not keep_lo <= idx < keep_hi:
             c = blank; e[6], e[7] = 4, 2; e[1] = 100
         else:
             c = t.chunk(e)
@@ -84,10 +85,10 @@ def build(stock_path, manifest, out_path):
     struct.pack_into("<I", d, 0xC4, L.ncrc(d[:0xC4]))
     struct.pack_into("<I", d, len(d) - 4, L.ncrc(d[:-4]) ^ (d[0x03] ^ d[0x2E] ^ d[0x3C]))
     open(out_path, "wb").write(d)
-    return verify(raw, bytes(d), want), t.res_end - used_end
+    return verify(raw, bytes(d), want, (keep_lo, keep_hi)), t.res_end - used_end
 
 
-def verify(stock, built, want):
+def verify(stock, built, want, keep=(0, 0)):
     """Independent re-read: CRCs, sizes, untouched pictures byte-identical, ours decode exactly."""
     a, b = L.TFT(stock), L.TFT(built)
     errs = []
@@ -103,7 +104,7 @@ def verify(stock, built, want):
             path, flag = (spec, 100) if isinstance(spec, str) else (spec["path"], int(spec.get("flag", 100)))
             img = Image.open(path).convert("RGB")
             if L.rle_decode(b.chunk(y), y[6], y[7]) != L.img_to_rgb565(img): errs.append("picture %d decodes wrong" % idx)
-        elif not (REUSE_LO <= idx < REUSE_HI or idx in EXTRA):
+        elif not (REUSE_LO <= idx < REUSE_HI or idx in EXTRA) or keep[0] <= idx < keep[1]:
             if (x[6], x[7]) != (y[6], y[7]) or a.chunk(x) != b.chunk(y): errs.append("picture %d changed" % idx)
     fa = stock[a.font_start:a.font_start + a.sections[a.font_sec][1]]
     fb = built[b.font_start:b.font_start + b.sections[b.font_sec][1]]

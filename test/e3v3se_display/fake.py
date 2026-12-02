@@ -181,7 +181,8 @@ class Config:
     def getint(s,k,default=None,**kw): return int(s.o.get(k,default))
     def getfloat(s,k,default=None,**kw): return float(s.o.get(k,default))
     def getsection(s,n): return Config(s.p,n,{'position_max':'250','position_min':'0','position_endstop':'0'})
-    def getchoice(s,k,ch,default=None): return default
+    def getchoice(s,k,ch,default=None):
+        v=s.o.get(k,default); return ch[v] if v in ch else v
     def get_prefix_sections(s,p): return []
     def error(s,m): return Exception(m)
 class FakeBridge:
@@ -211,6 +212,8 @@ def make(lang='english'):
     p=Printer()
     if custom:
         opts['custom_tft'] = True
+        if _os.environ.get('E3_TFTLANG'):           # second language of the screen file (default arabic)
+            opts['custom_tft_language'] = _os.environ['E3_TFTLANG']
         p.objs['save_variables'] = SaveVars({} if custom == 'prompt' else {'display_language': custom})
     cfg=Config(p,'e3v3se_display',opts)
     d=D.E3v3seDisplay(cfg); p.objs['e3v3se_display']=d

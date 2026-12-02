@@ -14,7 +14,9 @@ this version adds a redesigned interface, Arabic, a Fluidd-style tools menu and 
 - Live layer preview while printing, and an objects page to cancel single parts (exclude object)
 - More menu: fans, speed/flow/pressure advance/retraction tuning, 3D bed mesh, timelapse, print history,
   console, system information
-- English and Arabic (right to left); the language is asked once on first start and remembered
+- English plus a second language: Arabic (right to left) or any language Creality ships (Chinese,
+  German, Russian, French, Turkish, Spanish, Italian, Portuguese, Japanese, Korean). The language is
+  asked once on first start and remembered
 - Pages drawn from pictures stored in the screen and paced by the screen's own replies: no partial or
   flickering pages
 - Optional 230400 baud screen link, negotiated at every start; recovers by itself after a power cut
@@ -71,14 +73,17 @@ which then sends to the screen at full rate and enables 230400 baud. Build it yo
 
 ## Screen file (optional)
 
-The redesigned pages and Arabic need the custom screen file `tjc.tft` from the release. Flash it from
-Klipper, with the printer idle (about 18 minutes):
+The redesigned pages need a custom screen file from the release. There is one per second language:
+`tjc-ar.tft` (Arabic), `tjc-zh.tft`, `tjc-de.tft`, `tjc-ru.tft`, `tjc-fr.tft`, `tjc-tr.tft`, `tjc-es.tft`,
+`tjc-it.tft`, `tjc-pt.tft`, `tjc-ja.tft`, `tjc-ko.tft`. Each holds English, that language and
+Creality's own labels for it. Flash it from Klipper, with the printer idle (about 18 minutes):
 
 ```
-DISPLAY_FLASH FILE=~/printer_data/config/tjc.tft
+DISPLAY_FLASH FILE=~/printer_data/config/tjc-de.tft
 ```
 
-or copy it to `TJC_SET/tjc.tft` on a microSD card in the screen's slot. Then set `custom_tft: True`.
+or copy it to `TJC_SET/tjc.tft` on a microSD card in the screen's slot. Then set `custom_tft: True`
+and `custom_tft_language` to the file's language.
 Creality's official screen file restores the stock look. To build the file yourself from Creality's
 official V1.1.0 screen file, see [scripts/e3v3se_tft](scripts/e3v3se_tft).
 
@@ -87,6 +92,7 @@ official V1.1.0 screen file, see [scripts/e3v3se_tft](scripts/e3v3se_tft).
 ```ini
 [e3v3se_display]
 custom_tft: True          # custom screen file is flashed (default False)
+custom_tft_language: german   # second language of that file (default arabic)
 language: english         # stock screen file only: english, portuguese, ...
 
 [save_variables]          # stores the language choice and the link speed
@@ -96,6 +102,7 @@ filename: ~/printer_data/config/variables.cfg
 | Option | Default | Description |
 | --- | --- | --- |
 | `custom_tft` | `False` | Use the pages stored in the custom screen file (redesign, Arabic) |
+| `custom_tft_language` | `arabic` | Second language of the flashed screen file: arabic, chinese, german, russian, french, turkish, spanish, italian, portuguese, japanese, korean |
 | `fast_baud` | `230400` with the 255 B firmware, else off | Screen link speed; `0` keeps 115200 |
 | `bridge_query_time` | `0.005` | How often the board forwards screen replies, in seconds |
 | `bridge_buffer` | read from the board | Only for boards with a 255 B build that does not report it |
@@ -105,7 +112,7 @@ filename: ~/printer_data/config/variables.cfg
 Menu macros: `[e3v3se_display MACRO1]` sections with `label`, `gcode` and optional `icon`, as in the
 original project; they appear under `Misc` and `More > Macros`.
 
-Commands: `DISPLAY_LANGUAGE LANG=en|ar|ask`, `DISPLAY_FLASH FILE=`, `DISPLAY_SHOW PAGE=` (draw a page
+Commands: `DISPLAY_LANGUAGE LANG=en|<second language code>|ask`, `DISPLAY_FLASH FILE=`, `DISPLAY_SHOW PAGE=` (draw a page
 without key presses), `DISPLAY_TX` (link statistics), `DISPLAY_REDRAW`.
 
 ## Performance
@@ -154,5 +161,7 @@ Reports are welcome in the issues.
 Based on [Klipper](https://www.klipper3d.org/), [jpcurti's display support](https://github.com/jpcurti/ender3-v3-se-klipper-with-display),
 the E4ST2W3ST serial bridge and [0xD34D's printer configuration](https://github.com/0xD34D/ender3-v3-se-klipper-config).
 GPLv3, see [COPYING](COPYING). The screen file builder uses the TJC format code by naedioba, Clark Scheff
-and Max Zuidberg (GPLv3) and IBM Plex Sans Arabic (SIL Open Font License 1.1). The custom screen file
+and Max Zuidberg (GPLv3) and the IBM Plex Sans fonts (SIL Open Font License 1.1; the Chinese, Japanese and
+Korean subsets are renamed E3V3SE Sans as the licence requires). Translations are welcome as pull requests
+(`scripts/e3v3se_tft/translations.json`). The custom screen file
 contains Creality's screen program and fonts unchanged.

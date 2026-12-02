@@ -356,6 +356,11 @@ class E3v3seDisplay(MorePagesMixin):
     # IMAGE LIBRARIES ID
     ICON = 0
     GIF_ICON = 27
+    # custom screen files: language -> (code, page index offset); see scripts/e3v3se_tft/build.py
+    TFT_LANGS = {"arabic": ("ar", 0), "chinese": ("zh", 0), "german": ("de", 0), "russian": ("ru", 600),
+                 "french": ("fr", 600), "turkish": ("tr", 0), "spanish": ("es", 0), "italian": ("it", 0),
+                 "portuguese": ("pt", 0), "japanese": ("ja", 0), "korean": ("ko", 0)}
+
     languages = {
         "chinese": 2,
         "english": 4,
@@ -646,11 +651,17 @@ class E3v3seDisplay(MorePagesMixin):
         self.selected_language = self.languages[language]
         # custom tjc.tft (stored pages, Arabic): picture index map shipped next to this module
         self.fl_pics = {}
+        # custom_tft_language: the second language of the flashed screen file (one file per language)
+        self.lang2 = config.getchoice("custom_tft_language", {k: k for k in self.TFT_LANGS}, "arabic")
+        self.lang2_code, self.lang2_rtl = self.TFT_LANGS[self.lang2][0], self.lang2 == "arabic"
         if config.getboolean("custom_tft", False):
             import json as _json
             pth = os.path.join(os.path.dirname(os.path.abspath(__file__)), "e3v3se_pages.json")
             try:
-                self.fl_pics = _json.load(open(pth))
+                # Russian and French files keep their own stock labels where the pages normally live,
+                # so the builder moves the pages by TFT_LANGS[..][1]
+                off = self.TFT_LANGS[self.lang2][1]
+                self.fl_pics = {k: v + off for k, v in _json.load(open(pth)).items()}
             except Exception:
                 logging.exception("e3v3se_display: custom_tft set but %s unreadable", pth)
         self.ui_lang = "en"
@@ -4149,10 +4160,13 @@ class E3v3seDisplay(MorePagesMixin):
             lcd.draw_string(True, font, col, fill, 12, y + 2, label)
 
     def fl_set_language(self, lang, save=True):
-        lang = "ar" if lang == "ar" else "en"
-        self.ui_lang, self.rtl = lang, lang == "ar"
-        # stock menus: the Arabic labels live in the German slots of the custom tft
-        self.selected_language = self.languages["german" if self.rtl else "english"]
+        # "ar" is the slot of the file's second language (Arabic or any other, see custom_tft_language)
+        lang = "ar" if lang in ("ar", getattr(self, "lang2_code", "ar")) else "en"
+        second = lang == "ar"
+        self.ui_lang, self.rtl = lang, second and getattr(self, "lang2_rtl", True)
+        # stock menus: Arabic labels live in the German slots; other languages keep Creality's own
+        lang2 = getattr(self, "lang2", "arabic")
+        self.selected_language = self.languages[("german" if lang2 == "arabic" else lang2) if second else "english"]
         if save:
             self.fl_run_gcode("SAVE_VARIABLE VARIABLE=display_language VALUE='\"%s\"'" % lang)
 
@@ -5471,10 +5485,13 @@ class E3v3seDisplay(MorePagesMixin):
     def cmd_DISPLAY_LANGUAGE(self, gcmd):
         self.fl_wake()
         lang = gcmd.get("LANG", "").lower()
+        second = getattr(self, "lang2_code", "ar")
+        if lang in (second, getattr(self, "lang2", "arabic")):
+            lang = "ar"                                  # the file's second-language slot
         if lang not in ("en", "ar", "ask"):
-            raise gcmd.error("DISPLAY_LANGUAGE LANG=en|ar|ask (ask = forget the choice, show the language page)")
+            raise gcmd.error("DISPLAY_LANGUAGE LANG=en|%s|ask (ask = forget the choice, show the language page)" % second)
         if not self.fl_pics:
-            raise gcmd.error("DISPLAY_LANGUAGE needs custom_tft: True (the Arabic pages live in the custom tjc.tft)")
+            raise gcmd.error("DISPLAY_LANGUAGE needs custom_tft: True (the translated pages live in the custom tjc.tft)")
         if lang == "ask":
             self.fl_run_gcode("SAVE_VARIABLE VARIABLE=display_language VALUE='\"\"'")
             self.fl_set_language("en", save=False)
