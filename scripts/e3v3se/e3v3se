@@ -330,18 +330,18 @@ config() {
     fi
     [ -n "$dev" ] && sed -i "0,/^serial:.*/s||serial: $dev|" "$CFG/printer.cfg"
     grep -q '^\[e3v3se_display\]' "$CFG/printer.cfg" || printf '\n[e3v3se_display]\nlanguage: english\n' >> "$CFG/printer.cfg"
-    if ! grep -q '^\[save_variables\]' "$CFG"/*.cfg; then
+    if ! grep -qs '^\[save_variables\]' "$CFG"/*.cfg; then
         printf '\n[save_variables]\nfilename: %s/variables.cfg\n' "$CFG" >> "$CFG/printer.cfg"
     fi
     touch "$CFG/variables.cfg"
     local s
     for s in exclude_object display_status pause_resume; do
-        grep -q "^\[$s\]" "$CFG"/*.cfg || printf '\n[%s]\n' "$s" >> "$CFG/printer.cfg"
+        grep -qs "^\[$s\]" "$CFG"/*.cfg || printf '\n[%s]\n' "$s" >> "$CFG/printer.cfg"
     done
-    grep -q '^\[virtual_sdcard\]' "$CFG"/*.cfg || printf '\n[virtual_sdcard]\npath: %s/gcodes\n' "$DATA" >> "$CFG/printer.cfg"
+    grep -qs '^\[virtual_sdcard\]' "$CFG"/*.cfg || printf '\n[virtual_sdcard]\npath: %s/gcodes\n' "$DATA" >> "$CFG/printer.cfg"
     if [ -n "$NEWCFG" ]; then
-        grep -q '^\[gcode_arcs\]' "$CFG"/*.cfg || printf '\n[gcode_arcs]\n' >> "$CFG/printer.cfg"
-        grep -q '^\[firmware_retraction\]' "$CFG"/*.cfg || printf '\n[firmware_retraction]\nretract_length: 0.8\nretract_speed: 35\nunretract_speed: 30\n' >> "$CFG/printer.cfg"
+        grep -qs '^\[gcode_arcs\]' "$CFG"/*.cfg || printf '\n[gcode_arcs]\n' >> "$CFG/printer.cfg"
+        grep -qs '^\[firmware_retraction\]' "$CFG"/*.cfg || printf '\n[firmware_retraction]\nretract_length: 0.8\nretract_speed: 35\nunretract_speed: 30\n' >> "$CFG/printer.cfg"
     fi
     macros
     client_macros
@@ -372,7 +372,7 @@ macros() {   # e3v3se-macros.cfg: replaced on updates while unchanged; included 
     fi
     sed -i '0,/^\[e3v3se_display\]/s//[include e3v3se-macros.cfg]\n\n[e3v3se_display]/' "$CFG/printer.cfg"
     # what the macros use: RESPOND, and a purge line wider than Klipper's default extrusion limit
-    grep -q '^\[respond\]' "$CFG"/*.cfg || printf '\n[respond]\n' >> "$CFG/printer.cfg"
+    grep -qs '^\[respond\]' "$CFG"/*.cfg || printf '\n[respond]\n' >> "$CFG/printer.cfg"
     grep -q '^max_extrude_cross_section' "$CFG/printer.cfg" ||
         sed -i '/^\[extruder\]/a max_extrude_cross_section: 5' "$CFG/printer.cfg"
     note "print macros added: PRINT_START, PRINT_END, LOAD/UNLOAD_FILAMENT, M600 (e3v3se-macros.cfg)"
@@ -385,7 +385,7 @@ client_macros() {   # Fluidd's PAUSE/RESUME/CANCEL_PRINT (fluidd-core/fluidd-con
             { warn "fluidd-config download failed"; return 0; }
     fi
     [ -e "$CFG/fluidd.cfg" ] || ln -s "$HOME/fluidd-config/client.cfg" "$CFG/fluidd.cfg"
-    grep -qE '^\[include (fluidd|mainsail)\.cfg\]' "$CFG"/*.cfg && return 0
+    grep -qsE '^\[include (fluidd|mainsail)\.cfg\]' "$CFG"/*.cfg && return 0
     local f own=()
     for f in "$CFG"/*.cfg; do [ "$f" != "$CFG/fluidd.cfg" ] && own+=("$f"); done
     if [ -n "$(comm -12 <(printf 'CANCEL_PRINT\nPAUSE\nRESUME\n') <(defined_macros "${own[@]}"))" ]; then
