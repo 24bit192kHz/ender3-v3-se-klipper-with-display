@@ -249,7 +249,7 @@ flash_usb() {   # C13 running Klipper: write the firmware to the printer's own S
             note "Switch the printer OFF, wait 5 seconds, switch it ON. The screen stays dark for ~15 s while the board updates."
             tty_ok && ask "Press Enter when the printer is back on" "" >/dev/null
         fi
-        # no probing while the bootloader writes the flash: serial traffic then can leave it waiting
+        # the bootloader needs a while; after flashing the board sometimes stays silent until the next power cycle
         note "Waiting 40 s for the board to update and start..."
         sleep 40
         for i in $(seq 1 8); do
@@ -289,6 +289,7 @@ sd_instructions() {   # sd_instructions board file
     note "1. Copy it to a FAT32 microSD card: ${folder:-card root}${folder:+ (create the folder)} as ${folder}$name"
     note "2. Insert the card in the printer, switch it off, wait 5 s, switch it on (screen dark ~15 s)."
     note "The name must differ from any file flashed before; this one is new."
+    note "If the printer then does not answer, switch it off and on once more (the board sometimes needs a second start)."
 }
 
 wait_for_klipper() {
