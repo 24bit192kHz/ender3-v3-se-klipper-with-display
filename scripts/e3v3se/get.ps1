@@ -1,9 +1,9 @@
-# One-line installer for Windows 10/11: Klipper (this fork) + Moonraker + Fluidd in WSL2 (Debian),
-# with the printer's USB port forwarded by usbipd-win. Run in PowerShell as administrator:
+# One-line installer and updater for Windows 10/11: WSL2 (Debian) with the printer's USB port forwarded
+# by usbipd-win, then the same scripts/e3v3se/e3v3se as on Linux inside it. PowerShell as administrator:
 #
-#   irm https://raw.githubusercontent.com/24bit192kHz/ender3-v3-se-klipper-with-display/master/scripts/e3v3se/get.ps1 | iex
+#   irm 24bit192khz.github.io/e3v3se/w|iex
 #
-# Run it again after the reboot that enabling WSL may require. Fluidd: http://localhost/
+# Run it again after the reboot that enabling WSL may require, and later to update. Fluidd: http://localhost/
 # Continue, not Stop: Windows PowerShell 5.1 turns any stderr line of a native program (wsl.exe,
 # usbipd, winget) into a fatal error. Native exit codes are checked explicitly; cmdlets use -ErrorAction Stop.
 $ErrorActionPreference = 'Continue'
@@ -90,7 +90,10 @@ if ($line) {
     Start-ScheduledTask -TaskName 'Klipper printer USB'
     Write-Host "Printer (bus $busid) forwarded to WSL."
 } else {
-    Write-Host 'Printer not found on USB (CH340 1a86:7523). Plug it in and run this command again.'
+    Write-Host 'Printer not found on USB (CH340 1a86:7523).' -ForegroundColor Yellow
+    Write-Host '- Switch the printer on and connect the USB-C port on its left side with a data cable (not a charge-only cable).'
+    Write-Host '- Then run this command again. Installing without the printer for now.'
+    $env:E3V3SE_NO_PRINTER = '1'
 }
 
 Say 'Keep WSL running in the background'
@@ -102,8 +105,9 @@ Start-ScheduledTask -TaskName 'Klipper WSL'
 Start-Sleep -Seconds 5
 
 Say 'Klipper, Moonraker, Fluidd'
-& $Wsl -d $Distro -u klipper -- bash -lc "cd ~ && curl -fsSL $Raw/scripts/e3v3se/install.sh -o install.sh && bash install.sh"
+$pass = "E3V3SE_LANG='$env:E3V3SE_LANG' E3V3SE_SCREEN='$env:E3V3SE_SCREEN' E3V3SE_FIRMWARE='$env:E3V3SE_FIRMWARE' E3V3SE_NO_PRINTER='$env:E3V3SE_NO_PRINTER'"
+& $Wsl -d $Distro -u klipper -- bash -lc "curl -fsSL $Raw/scripts/e3v3se/e3v3se -o ~/.e3v3se-run && $pass bash ~/.e3v3se-run install"
 if ($LASTEXITCODE -ne 0) { throw 'Install inside WSL failed (see the output above).' }
 
-Write-Host "`nDone. Fluidd: http://localhost/" -ForegroundColor Green
+Write-Host "`nDone. Fluidd: http://localhost/   Update: run the same command again" -ForegroundColor Green
 Write-Host 'Other devices on your network: set networkingMode=mirrored in %UserProfile%\.wslconfig.'

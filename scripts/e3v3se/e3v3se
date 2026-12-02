@@ -1,0 +1,551 @@
+#!/bin/bash
+# e3v3se: install, update and check Klipper (this fork) + Moonraker + Fluidd for the Ender 3 V3 SE.
+# The same script runs on every supported host: Debian, Ubuntu, Raspberry Pi OS, Armbian, a Proxmox
+# LXC container and WSL2 on Windows (the one-line installers bootstrap it there).
+#
+#   e3v3se            install or update everything, then check (same as e3v3se install)
+#   e3v3se update     same, without questions
+#   e3v3se check      check the printer, the services and the screen link
+#   e3v3se detect     show what is on the printer's USB port
+#
+# Environment: E3V3SE_LANG=ar|zh|de|ru|fr|tr|es|it|pt|ja|ko (screen language besides English),
+# E3V3SE_SCREEN=skip (do not flash the screen file), E3V3SE_FIRMWARE=skip (do not flash the board),
+# E3V3SE_NO_PRINTER=1 (install without a printer), E3V3SE_BRANCH, E3V3SE_REPO.
+set -uo pipefail
+export LC_ALL=C.UTF-8 2>/dev/null || true
+
+REPO=${E3V3SE_REPO:-https://github.com/24bit192kHz/ender3-v3-se-klipper-with-display}
+GH_REPO=${REPO#https://github.com/}
+BRANCH=${E3V3SE_BRANCH:-master}
+BASE_CFG=https://raw.githubusercontent.com/0xD34D/ender3-v3-se-klipper-config/main
+DATA=$HOME/printer_data
+CFG=$DATA/config
+KLIPPER=$HOME/klipper
+ENV=$HOME/klippy-env
+STATE=$HOME/.e3v3se
+API=http://127.0.0.1:7125
+PY=$ENV/bin/python
+LANGS="ar zh de ru fr tr es it pt ja ko"
+declare -A LNAME=([ar]=arabic [zh]=chinese [de]=german [ru]=russian [fr]=french [tr]=turkish [es]=spanish
+                  [it]=italian [pt]=portuguese [ja]=japanese [ko]=korean)
+
+# messages go to stderr: several functions return values on stdout
+say() { printf '\n\033[1m== %s\033[0m\n' "$*" >&2; }
+note() { printf '   %s\n' "$*" >&2; }
+warn() { printf '\033[33m!! %s\033[0m\n' "$*" >&2; }
+die() { printf '\033[31mxx %s\033[0m\n' "$*" >&2; exit 1; }
+tty_ok() { [ -z "${E3V3SE_UPDATE:-}" ] && [ -r /dev/tty ] && [ -w /dev/tty ] && { : </dev/tty; } 2>/dev/null; }
+ask() {   # ask "question" default -> answer (default without a terminal)
+    local a=""
+    if tty_ok; then printf '%s [%s]: ' "$1" "$2" >/dev/tty; read -r a </dev/tty || a=""; fi
+    echo "${a:-$2}"
+}
+api() { curl -s -m "${2:-10}" "$API$1"; }
+klippy_state() { api /printer/info | python3 -c 'import json,sys;print(json.load(sys.stdin)["result"]["state"])' 2>/dev/null || echo down; }
+gcode() { curl -s -m "${2:-30}" -X POST "$API/printer/gcode/script" --data-urlencode "script=$1" >/dev/null; }
+wait_ready() {   # wait_ready seconds
+    local i=0
+    while [ $i -lt "$1" ]; do [ "$(klippy_state)" = ready ] && return 0; sleep 2; i=$((i + 2)); done
+    return 1
+}
+var() { sed -n "s/^$1 = //p" "$CFG/variables.cfg" 2>/dev/null | tr -d "'\"" | head -1; }
+
+# ---------------------------------------------------------------------------------------------
+preflight() {
+    [ "$(id -u)" -ne 0 ] || die "Run as a normal user with sudo rights (the one-line installer does this for you)."
+    command -v apt-get >/dev/null && command -v systemctl >/dev/null ||
+        die "Not supported here. Supported: Debian 12/13, Ubuntu 22.04+, Raspberry Pi OS, Armbian, Proxmox VE, Windows 10/11."
+    [ -d /run/systemd/system ] || die "systemd is not running (on WSL: set systemd=true in /etc/wsl.conf and restart WSL)."
+    sudo -n true 2>/dev/null || sudo true || die "sudo rights are needed."
+    mkdir -p "$STATE"
+}
+
+packages() {
+    say "Packages"
+    sudo apt-get update -qq || warn "apt-get update failed; using the package lists already present"
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git curl unzip nginx python3-venv python3-dev \
+        libffi-dev build-essential >/dev/null || die "Package install failed (see apt output above)."
+    id -nG | grep -qw dialout || sudo usermod -aG dialout,tty "$USER"
+}
+
+code() {
+    say "Klipper ($GH_REPO, $BRANCH)"
+    if [ -d "$KLIPPER/.git" ]; then
+        git -C "$KLIPPER" rev-parse HEAD > "$STATE/previous-commit" 2>/dev/null
+        if [ -n "$(git -C "$KLIPPER" status --porcelain --untracked-files=no)" ]; then
+            git -C "$KLIPPER" stash push -q -m "e3v3se $(date +%F)" && note "local changes saved with git stash"
+        fi
+        git -C "$KLIPPER" remote set-url origin "$REPO"
+        git -C "$KLIPPER" fetch -q origin "$BRANCH" || die "git fetch failed"
+        git -C "$KLIPPER" checkout -q -B "$BRANCH" "origin/$BRANCH" || die "git checkout failed"
+    else
+        git clone -q -b "$BRANCH" "$REPO" "$KLIPPER" || die "git clone failed"
+    fi
+    note "$(git -C "$KLIPPER" log -1 --format='%h %s' | cut -c1-70)"
+    [ -x "$PY" ] || python3 -m venv "$ENV"
+    "$ENV/bin/pip" install -q -U pip >/dev/null
+    "$ENV/bin/pip" install -q -r "$KLIPPER/scripts/klippy-requirements.txt" || die "pip install failed"
+    "$PY" -c "import sys; sys.path.insert(0, '$KLIPPER/klippy'); import chelper; chelper.get_ffi()" ||
+        die "Klipper's C helper does not build"
+    sudo ln -sf "$KLIPPER/scripts/e3v3se/e3v3se" /usr/local/bin/e3v3se
+}
+
+service() {
+    mkdir -p "$CFG" "$DATA/logs" "$DATA/gcodes" "$DATA/comms" "$DATA/systemd"
+    cat > "$DATA/systemd/klipper.env" <<EOF
+KLIPPER_ARGS="$KLIPPER/klippy/klippy.py $CFG/printer.cfg -l $DATA/logs/klippy.log -I $DATA/comms/klippy.serial -a $DATA/comms/klippy.sock"
+EOF
+    [ -f /etc/systemd/system/klipper.service ] && return
+    sudo tee /etc/systemd/system/klipper.service >/dev/null <<EOF
+[Unit]
+Description=Klipper 3D printer firmware
+After=network-online.target
+Wants=udev.target
+
+[Service]
+Type=simple
+User=$USER
+RemainAfterExit=yes
+WorkingDirectory=$KLIPPER
+EnvironmentFile=$DATA/systemd/klipper.env
+ExecStart=$ENV/bin/python \$KLIPPER_ARGS
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    sudo systemctl daemon-reload
+    sudo systemctl enable -q klipper
+}
+
+# ---------------------------------------------------------------------------------------------
+DET=""; PORT=""; BOARD=""; FWVER=""
+detect() {   # sets DET PORT BOARD FWVER; the port must be free
+    local line
+    line=$("$PY" "$KLIPPER/scripts/e3v3se/detect.py" 2>/dev/null | tail -1)
+    DET=$(sed -n 's/.*state=\([^ ]*\).*/\1/p' <<<"$line"); DET=${DET:-absent}
+    PORT=$(sed -n 's/.*port=\([^ ]*\).*/\1/p' <<<"$line")
+    BOARD=$(sed -n 's/.*board=\([^ ]*\).*/\1/p' <<<"$line")
+    FWVER=$(sed -n 's/.*version=\([^ ]*\).*/\1/p' <<<"$line")
+    BRIDGE=$(sed -n 's/.*bridge=\([^ ]*\).*/\1/p' <<<"$line")
+}
+
+explain() {
+    case "$DET" in
+    absent)
+        warn "No printer on USB."
+        note "- Switch the printer on (power switch at the back, the screen lights up)."
+        note "- Use the USB-C port on the printer's left side and a data cable (many charging cables have no data wires)."
+        note "- Try another USB port; avoid unpowered hubs."
+        [ -e /proc/sys/fs/binfmt_misc/WSLInterop ] &&
+            note "- Windows: run the installer command again in PowerShell after plugging in (it forwards the port to WSL)."
+        [ -f /run/host/container-manager ] || grep -qa container=lxc /proc/1/environ 2>/dev/null &&
+            note "- Proxmox: the port must be passed to this container (the installer does it on the host)."
+        ;;
+    silent)
+        warn "Printer on $PORT does not answer."
+        note "- Switch the printer off and on, wait 10 s, then try again."
+        note "- If the screen stays blue or dark: the board may have no working firmware. Flash it from a microSD card"
+        note "  (C13: klipper-c13.bin in the card root, C14: klipper-c14.bin in the STM32F4_UPDATE folder)."
+        note "- The CH340 USB chip answers but the board does not: check the mainboard's power and the ribbon to the screen."
+        ;;
+    busy) warn "The printer port is in use by another program (OctoPrint, another Klipper, a terminal)." ;;
+    esac
+}
+
+find_printer() {
+    say "Printer"
+    sudo systemctl stop klipper 2>/dev/null
+    while :; do
+        detect
+        case "$DET" in
+        klipper|marlin) break ;;
+        esac
+        explain
+        [ -n "${E3V3SE_NO_PRINTER:-}" ] && { note "E3V3SE_NO_PRINTER set: installing without the printer."; return; }
+        tty_ok || { note "Installing without the printer; run  e3v3se  again once it is connected."; return; }
+        [ "$(ask 'Retry now (r) or install without the printer (s)?' r)" = s ] && return
+    done
+    case "$DET" in
+    klipper) note "Klipper firmware $FWVER on board ${BOARD^^} ($PORT), screen buffer ${BRIDGE} bytes" ;;
+    marlin)  note "Creality firmware ($FWVER) on board ${BOARD^^} ($PORT)" ;;
+    esac
+}
+
+# ---------------------------------------------------------------------------------------------
+REL=""
+release() {   # downloads manifest of the newest release into $STATE/manifest.json, sets REL (tag)
+    [ -n "$REL" ] && return 0
+    REL=$(curl -fsSL "https://api.github.com/repos/$GH_REPO/releases?per_page=10" | python3 -c '
+import json, sys
+for r in json.load(sys.stdin):
+    if r["tag_name"].startswith("e3v3se-") and any(a["name"] == "manifest.json" for a in r["assets"]):
+        print(r["tag_name"]); break' 2>/dev/null)
+    [ -n "$REL" ] || { warn "No release with a manifest found on GitHub"; return 1; }
+    curl -fsSL "https://github.com/$GH_REPO/releases/download/$REL/manifest.json" -o "$STATE/manifest.json" ||
+        { warn "Could not download the release manifest"; REL=""; return 1; }
+}
+manifest() { python3 -c "import json;d=json.load(open('$STATE/manifest.json'));print(d$1)" 2>/dev/null; }
+fetch_asset() {   # fetch_asset name -> path (sha256 checked)
+    local name=$1 out="$STATE/$1" want
+    want=$(manifest "['sha256']['$name']")
+    if [ ! -f "$out" ] || [ "$(sha256sum "$out" | cut -c1-64)" != "$want" ]; then
+        curl -fsSL "https://github.com/$GH_REPO/releases/download/$REL/$name" -o "$out.part" || return 1
+        [ "$(sha256sum "$out.part" | cut -c1-64)" = "$want" ] || { rm -f "$out.part"; warn "$name: checksum mismatch"; return 1; }
+        mv "$out.part" "$out"
+    fi
+    echo "$out"
+}
+
+firmware() {
+    [ "$DET" = klipper ] || [ "$DET" = marlin ] || return 0
+    [ "${E3V3SE_FIRMWARE:-}" = skip ] && { note "E3V3SE_FIRMWARE=skip: board firmware unchanged"; return 0; }
+    release || { warn "Board firmware not checked (no release info)"; return 0; }
+    local b=${BOARD%\?} want bin
+    if [ "$b" != c13 ] && [ "$b" != c14 ]; then
+        warn "Unknown board ($BOARD): firmware left as it is"; return 0
+    fi
+    want=$(manifest "['firmware']['$b']['version']")
+    if [ "$DET" = klipper ] && [ "$FWVER" = "$want" ]; then
+        note "Board firmware is current ($want)"; return 0
+    fi
+    bin=$(fetch_asset "klipper-$b.bin") || { warn "Firmware download failed: board left as it is"; return 0; }
+    say "Board firmware ${b^^}: ${FWVER:-none} -> $want"
+    if [ "$DET" = klipper ] && [ "$b" = c13 ]; then
+        flash_usb "$bin" && return 0
+        warn "USB flashing did not finish; the board keeps firmware $FWVER (works, screen at lower speed)."
+        sd_instructions "$b" "$bin"
+        return 0
+    fi
+    [ "$DET" = marlin ] && [ "$BOARD" = "c13?" ] &&
+        note "Board guessed from the firmware: C13. Check it on the printer: Control > Info > Hardware version (CR4NS200320C13)."
+    sd_instructions "$b" "$bin"
+    wait_for_klipper "$want"
+}
+
+flash_usb() {   # C13 running Klipper: write the firmware to the printer's own SD card, power-cycle, verify
+    local bin=$1 name i
+    name=$(date +%m%d%H%M).bin
+    note "Writing the firmware to the microSD card inside the printer (no card removal)..."
+    if ! "$PY" "$KLIPPER/scripts/e3v3se/sdcard.py" "$PORT" rmbin + put "$bin" "$name" 2>&1 | grep -q "written $name"; then
+        warn "No usable microSD card in the printer (FAT32, any size), or it could not be written."
+        return 1
+    fi
+    if ! power_cycle; then
+        note "Switch the printer OFF, wait 5 seconds, switch it ON. The screen stays dark for ~15 s while the board updates."
+        tty_ok && ask "Press Enter when the printer is back on" "" >/dev/null
+    fi
+    for i in $(seq 1 30); do
+        sleep 3; detect
+        if [ "$DET" = klipper ] && [ "$FWVER" = "$(manifest "['firmware']['c13']['version']")" ]; then
+            note "Firmware $FWVER running, screen buffer $BRIDGE bytes"; return 0
+        fi
+    done
+    return 1
+}
+
+power_cycle() {   # through Moonraker's [power printer] device, when one is configured
+    curl -s -m5 "$API/machine/device_power/devices" | grep -q '"device": *"printer"' || return 1
+    note "Power-cycling the printer through Moonraker's power device..."
+    curl -s -m10 -X POST "$API/machine/device_power/device?device=printer&action=off" >/dev/null || return 1
+    sleep 10
+    curl -s -m10 -X POST "$API/machine/device_power/device?device=printer&action=on" >/dev/null || return 1
+    sleep 25
+}
+
+sd_instructions() {   # sd_instructions board file
+    local b=$1 bin=$2 dest name folder=""
+    name=fw-$(date +%m%d%H%M).bin
+    [ "$b" = c14 ] && folder=STM32F4_UPDATE/
+    dest=$HOME/$name
+    if [ -e /proc/sys/fs/binfmt_misc/WSLInterop ]; then
+        local win; win=$(wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')" 2>/dev/null)
+        [ -d "$win/Downloads" ] && dest=$win/Downloads/$name
+    fi
+    cp "$bin" "$dest"
+    say "Copy the board firmware to a microSD card"
+    note "File: $dest"
+    note "1. Copy it to a FAT32 microSD card: ${folder:-card root}${folder:+ (create the folder)} as ${folder}$name"
+    note "2. Insert the card in the printer, switch it off, wait 5 s, switch it on (screen dark ~15 s)."
+    note "The name must differ from any file flashed before; this one is new."
+}
+
+wait_for_klipper() {
+    local want=$1 i
+    tty_ok || { note "Run  e3v3se  again after flashing."; return 0; }
+    note "Waiting for the board to come back with Klipper (Ctrl+C to stop; run  e3v3se  later to continue)..."
+    for i in $(seq 1 180); do
+        sleep 5; detect
+        [ "$DET" = klipper ] && { note "Klipper firmware $FWVER on board ${BOARD^^}"; return 0; }
+    done
+    warn "Board did not come back with Klipper within 15 minutes."
+}
+
+# ---------------------------------------------------------------------------------------------
+config() {
+    say "Printer config"
+    local dev=${PORT:-$(ls /dev/serial/by-id/usb-1a86_USB_Serial* 2>/dev/null | head -1)}
+    if [ ! -f "$CFG/printer.cfg" ]; then
+        curl -fsSL "$BASE_CFG/printer-creality-ender3-v3-se-2023.cfg" -o "$CFG/printer.cfg" || die "base config download failed"
+        curl -fsSL "$BASE_CFG/prtouch.cfg" -o "$CFG/prtouch.cfg"
+        printf '\n[include prtouch.cfg]\n' >> "$CFG/printer.cfg"
+        note "new printer.cfg from 0xD34D/ender3-v3-se-klipper-config"
+    else
+        cp "$CFG/printer.cfg" "$STATE/printer.cfg.bak"
+    fi
+    [ -n "$dev" ] && sed -i "0,/^serial:.*/s||serial: $dev|" "$CFG/printer.cfg"
+    grep -q '^\[e3v3se_display\]' "$CFG/printer.cfg" || printf '\n[e3v3se_display]\nlanguage: english\n' >> "$CFG/printer.cfg"
+    if ! grep -q '^\[save_variables\]' "$CFG"/*.cfg; then
+        printf '\n[save_variables]\nfilename: %s/variables.cfg\n' "$CFG" >> "$CFG/printer.cfg"
+    fi
+    touch "$CFG/variables.cfg"
+    local s
+    for s in exclude_object display_status pause_resume; do
+        grep -q "^\[$s\]" "$CFG"/*.cfg || printf '\n[%s]\n' "$s" >> "$CFG/printer.cfg"
+    done
+    grep -q '^\[virtual_sdcard\]' "$CFG"/*.cfg || printf '\n[virtual_sdcard]\npath: %s/gcodes\n' "$DATA" >> "$CFG/printer.cfg"
+}
+
+display_opt() {   # display_opt key value: set an option in [e3v3se_display]
+    python3 - "$CFG/printer.cfg" "$1" "$2" <<'EOF'
+import re, sys
+path, key, val = sys.argv[1:]
+lines = open(path).read().split("\n")
+start = next(i for i, l in enumerate(lines) if l.strip() == "[e3v3se_display]")
+end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("[")), len(lines))
+for i in range(start + 1, end):
+    if re.match(r"\s*%s\s*[:=]" % re.escape(key), lines[i]):
+        lines[i] = "%s: %s" % (key, val); break
+else:
+    lines.insert(start + 1, "%s: %s" % (key, val))
+open(path, "w").write("\n".join(lines))
+EOF
+}
+
+moonraker() {
+    say "Moonraker"
+    if [ ! -d "$HOME/moonraker" ]; then
+        git clone -q https://github.com/Arksine/moonraker.git "$HOME/moonraker" || die "Moonraker download failed"
+        [ -f "$CFG/moonraker.conf" ] || cat > "$CFG/moonraker.conf" <<EOF
+[server]
+host: 0.0.0.0
+port: 7125
+klippy_uds_address: $DATA/comms/klippy.sock
+
+[authorization]
+trusted_clients:
+    10.0.0.0/8
+    127.0.0.0/8
+    169.254.0.0/16
+    172.16.0.0/12
+    192.168.0.0/16
+    FE80::/10
+    ::1/128
+cors_domains:
+    *.lan
+    *.local
+    *://localhost
+    *://localhost:*
+
+[octoprint_compat]
+[history]
+[file_manager]
+enable_object_processing: True
+
+[update_manager]
+
+[update_manager fluidd]
+type: web
+repo: fluidd-core/fluidd
+path: ~/fluidd
+EOF
+        "$HOME/moonraker/scripts/install-moonraker.sh" -f -c "$CFG/moonraker.conf" -l "$DATA/logs/moonraker.log" -d "$DATA" ||
+            die "Moonraker install failed"
+    else
+        git -C "$HOME/moonraker" pull -q --ff-only 2>/dev/null && note "updated" || note "kept as it is"
+    fi
+}
+
+fluidd() {
+    say "Fluidd"
+    if [ -d "$HOME/mainsail" ] || ls /etc/nginx/sites-enabled/ 2>/dev/null | grep -q mainsail; then
+        note "Mainsail is installed: keeping it, Fluidd not added."; return
+    fi
+    if [ ! -f "$HOME/fluidd/index.html" ] || [ -n "${E3V3SE_UPDATE:-}" ]; then
+        mkdir -p "$HOME/fluidd"
+        curl -fsSL https://github.com/fluidd-core/fluidd/releases/latest/download/fluidd.zip -o "$STATE/fluidd.zip" &&
+            unzip -oq "$STATE/fluidd.zip" -d "$HOME/fluidd" && rm -f "$STATE/fluidd.zip" || warn "Fluidd download failed"
+    fi
+    chmod o+x "$HOME"
+    [ -f /etc/nginx/sites-available/fluidd ] && return
+    sudo tee /etc/nginx/sites-available/fluidd >/dev/null <<EOF
+upstream apiserver { ip_hash; server 127.0.0.1:7125; }
+map \$http_upgrade \$connection_upgrade { default upgrade; '' close; }
+server {
+    listen 80 default_server;
+    access_log /var/log/nginx/fluidd-access.log;
+    error_log /var/log/nginx/fluidd-error.log;
+    gzip on; gzip_vary on; gzip_proxied any; gzip_comp_level 4; gzip_types text/plain text/css text/xml text/javascript application/javascript application/json application/xml;
+    root $HOME/fluidd;
+    index index.html;
+    client_max_body_size 0;
+    location / { try_files \$uri \$uri/ /index.html; }
+    location = /index.html { add_header Cache-Control "no-store, no-cache, must-revalidate"; }
+    location /websocket {
+        proxy_pass http://apiserver/websocket;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection \$connection_upgrade;
+        proxy_set_header Host \$http_host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_read_timeout 86400;
+    }
+    location ~ ^/(printer|api|access|machine|server)/ {
+        proxy_pass http://apiserver\$request_uri;
+        proxy_set_header Host \$http_host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Scheme \$scheme;
+        proxy_read_timeout 1800;
+    }
+}
+EOF
+    sudo rm -f /etc/nginx/sites-enabled/default
+    sudo ln -sf /etc/nginx/sites-available/fluidd /etc/nginx/sites-enabled/fluidd
+    sudo systemctl restart nginx
+}
+
+start() {
+    say "Start"
+    sudo systemctl restart klipper
+    sudo systemctl restart moonraker 2>/dev/null || true
+    if [ "$DET" = klipper ]; then
+        wait_ready 90 && note "Klipper ready" || warn "Klipper is not ready yet: $(klippy_state)"
+    else
+        sleep 5; note "Klipper started (state: $(klippy_state))"
+    fi
+}
+
+# ---------------------------------------------------------------------------------------------
+pick_lang() {
+    local l=${E3V3SE_LANG:-} cur
+    cur=$(sed -n '/^\[e3v3se_display\]/,/^\[/s/^custom_tft_language: *//p' "$CFG/printer.cfg" | head -1)
+    for k in $LANGS; do [ "${LNAME[$k]}" = "$cur" ] && [ -z "$l" ] && l=$k; done
+    if [ -z "$l" ]; then
+        local sys=${LANG%%_*}; [[ " $LANGS " == *" $sys "* ]] || sys=ar
+        l=$(ask "Screen language besides English ($LANGS)" "$sys")
+    fi
+    [[ " $LANGS " == *" $l "* ]] || { warn "Unknown language '$l', using ar"; l=ar; }
+    echo "$l"
+}
+
+screen_file() {
+    [ "$(klippy_state)" = ready ] || { note "Screen file: skipped (Klipper is not ready)"; return 0; }
+    [ "${E3V3SE_SCREEN:-}" = skip ] && { note "E3V3SE_SCREEN=skip: screen file unchanged"; return 0; }
+    release || { warn "Screen file not checked (no release info)"; return 0; }
+    local l file want have tft
+    l=$(pick_lang); file=tjc-$l.tft
+    want=$(manifest "['sha256']['$file']")
+    have=$(var screen_file)
+    if [ "$have" = "$file:${want:0:16}" ]; then
+        display_opt custom_tft True; display_opt custom_tft_language "${LNAME[$l]}"
+        note "Screen file is current ($file)"; return 0
+    fi
+    say "Screen file ($file, about 18 minutes, keep the printer on)"
+    tft=$(fetch_asset "$file") || { warn "Screen file download failed: screen left as it is"; return 0; }
+    cp "$tft" "$CFG/$file"
+    local attempt msg
+    for attempt in 1 2; do
+        if [ "$(var display_baud)" != 115200 ]; then
+            # uploads run at 115200: this call moves the screen link there and restarts Klipper
+            gcode "DISPLAY_FLASH FILE=$CFG/$file" 30; sleep 5; wait_ready 120
+        fi
+        note "Uploading (attempt $attempt)..."
+        gcode "DISPLAY_FLASH FILE=$CFG/$file" 1500
+        msg=$(api "/server/gcode_store?count=30" | python3 -c '
+import json, sys
+for m in json.load(sys.stdin)["result"]["gcode_store"]:
+    if "DISPLAY_FLASH" in m["message"]: print(m["message"])' 2>/dev/null | tail -1)
+        note "$msg"
+        case "$msg" in *"done in"*) break ;; esac
+        msg=""
+    done
+    if [ -z "$msg" ]; then
+        warn "The screen file did not upload. The printer keeps working with the stock screen layout."
+        note "Alternative: copy $file as TJC_SET/tjc.tft to a microSD card in the screen's own slot and power-cycle."
+        display_opt custom_tft False
+        sudo systemctl restart klipper; wait_ready 90
+        return 0
+    fi
+    display_opt custom_tft True; display_opt custom_tft_language "${LNAME[$l]}"
+    sleep 5; wait_ready 120
+    gcode "SAVE_VARIABLE VARIABLE=screen_file VALUE='\"$file:${want:0:16}\"'"
+    sudo systemctl restart klipper; wait_ready 90 && note "Screen file installed"
+}
+
+# ---------------------------------------------------------------------------------------------
+check() {
+    say "Check"
+    local fail=0 st info
+    ok() { printf '   \033[32mok\033[0m  %s\n' "$*"; }
+    bad() { printf '   \033[31m!!\033[0m  %s\n' "$*"; fail=1; }
+    systemctl is-active -q klipper && ok "klipper service running" || bad "klipper service not running"
+    systemctl is-active -q moonraker && ok "moonraker service running" || bad "moonraker service not running"
+    [ "$(curl -s -o /dev/null -w '%{http_code}' -m5 http://127.0.0.1/)" = 200 ] && ok "Fluidd answers on port 80" ||
+        bad "Fluidd does not answer on port 80"
+    st=$(klippy_state)
+    if [ "$st" = ready ]; then
+        ok "Klipper ready"
+        info=$(api "/printer/objects/query?mcu&e3v3se_display" | python3 -c '
+import json, sys
+s = json.load(sys.stdin)["result"]["status"]; m = s.get("mcu", {}); c = m.get("mcu_constants", {})
+print("%s|%s|%s" % (m.get("mcu_version", "?"), c.get("MCU", "?"), c.get("SERIAL_BRIDGE_RX_BUFF_SIZE", 192)))' 2>/dev/null)
+        ok "board firmware ${info%%|*} (${info#*|})"
+        [ "${info##*|}" = 255 ] || bad "board firmware has the small screen buffer: run  e3v3se  to update it"
+        [ -n "$(var display_baud)" ] && ok "screen link $(var display_baud) baud" || bad "screen link not negotiated yet"
+        grep -q '^custom_tft: *True' "$CFG/printer.cfg" && ok "redesigned screen ($(var screen_file))" ||
+            note "     stock screen layout (custom_tft off)"
+    elif [ "$DET" = absent ] || [ -z "$(ls /dev/serial/by-id/usb-1a86_USB_Serial* 2>/dev/null)" ]; then
+        bad "printer not connected (Klipper: $st)"
+    else
+        bad "Klipper state: $st ($(tail -c 4000 "$DATA/logs/klippy.log" 2>/dev/null | grep -m1 -E '^(Error|mcu|Unable|Config error)' | cut -c1-90))"
+    fi
+    return $fail
+}
+
+rollback() {
+    local prev; prev=$(cat "$STATE/previous-commit" 2>/dev/null) || return 1
+    [ "$prev" != "$(git -C "$KLIPPER" rev-parse HEAD)" ] || return 1
+    warn "Klipper does not start with the new version: going back to ${prev:0:8}"
+    git -C "$KLIPPER" checkout -q -B "$BRANCH" "$prev"
+    [ -f "$STATE/printer.cfg.bak" ] && cp "$STATE/printer.cfg.bak" "$CFG/printer.cfg"
+    sudo systemctl restart klipper; wait_ready 90
+}
+
+summary() {
+    local ip
+    ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' | head -1)
+    printf '\nFluidd: http://%s/    Update later: e3v3se update    Check: e3v3se check\n' "${ip:-localhost}"
+}
+
+main() {
+    case "${1:-install}" in
+    install|update)
+        [ "${1:-}" = update ] && export E3V3SE_UPDATE=1
+        preflight; packages; code; service; find_printer; firmware; config; moonraker; fluidd; start
+        if [ "$DET" = klipper ] && [ "$(klippy_state)" != ready ]; then
+            rollback && note "Previous version restored."
+        fi
+        [ "$DET" = klipper ] && screen_file
+        check; local rc=$?
+        summary; return $rc ;;
+    check) DET=""; check ;;
+    detect)
+        sudo systemctl stop klipper 2>/dev/null; detect; sudo systemctl start klipper 2>/dev/null
+        echo "state=$DET board=$BOARD port=$PORT version=$FWVER"; explain ;;
+    -h|--help|help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) die "unknown command: $1 (install, update, check, detect)" ;;
+    esac
+}
+main "$@"
