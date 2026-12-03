@@ -191,7 +191,7 @@ Drucks ist der Displayverkehr auf 40 Byte pro 10 ms begrenzt, damit er Bewegungs
 | Druckmakros, PRTouch-Z-Offset | Z-Offset am Drucker mit PRTouch gemessen (zwei Messungen 0,01 mm auseinander); die Makros liefen im Offline-Testmodus von Klipper (Start, Reinigungslinie, Filamentwechsel, Ende); noch kein echter Druck damit |
 | Installer, bestehende Installationen | Eine jpcurti-Installation mit von Hand kopierten Dateien auf diesen Fork umgestellt und eine Installation des vorigen Installers aktualisiert; eigene Makros und printer.cfg blieben erhalten |
 | Installer, Linux-Rechner | Frische Container mit Debian 12 und 13, Ubuntu 22.04 und 24.04 (als root und als normaler Benutzer); erneutes Ausführen der Zeile hat sie aktualisiert |
-| Installer, Windows | Windows 11 24H2 und tiny11 (Neuinstallationen ohne Drucker) mit der ersten Version des Windows-Installers; Windows 10 vor Build 19044.2311 wird zum Update aufgefordert. Die aktuelle Version wurde unter Windows noch nicht erneut getestet |
+| Installer, Windows | Windows 11 24H2 (Neuinstallation, ohne Drucker) mit dem aktuellen Installer: WSL, Klipper, Moonraker, Fluidd und Prüfungen; Windows 10 vor Build 19044.2311 wird zum Update aufgefordert |
 | Andere Systeme | Fedora, Arch und Alpine brechen mit „nicht unterstützt“ ab, bevor etwas heruntergeladen wird |
 
 Rückmeldungen sind in den Issues willkommen.

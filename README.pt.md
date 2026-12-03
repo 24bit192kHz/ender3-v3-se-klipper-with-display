@@ -191,7 +191,7 @@ os comandos de movimento.
 | Macros de impressão, desvio Z com PRTouch | Desvio Z medido pelo PRTouch na impressora (duas leituras a 0,01 mm); as macros correram no modo de teste sem impressora do Klipper (início, purga, troca de filamento, fim); ainda sem impressão real com elas |
 | Instalador, instalações existentes | Uma instalação jpcurti com ficheiros copiados à mão passou para este fork, e uma instalação do instalador anterior foi atualizada; macros próprias e printer.cfg mantidos |
 | Instalador, computadores Linux | Contentores novos com Debian 12 e 13, Ubuntu 22.04 e 24.04 (como root e como utilizador normal); voltar a correr a linha atualizou-os |
-| Instalador, Windows | Windows 11 24H2 e tiny11 (instalações novas sem impressora) com a primeira versão do instalador para Windows; ao Windows 10 anterior à compilação 19044.2311 é pedida uma atualização. A versão atual ainda não foi testada de novo no Windows |
+| Instalador, Windows | Windows 11 24H2 (instalação nova, sem impressora) com o instalador atual: WSL, Klipper, Moonraker, Fluidd e verificações; ao Windows 10 anterior à build 19044.2311 é pedido que atualize |
 | Outros sistemas | Fedora, Arch e Alpine param com «não suportado» antes de transferir o que quer que seja |
 
 O feedback é bem-vindo nas issues.

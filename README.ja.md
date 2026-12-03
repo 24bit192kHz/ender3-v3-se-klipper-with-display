@@ -187,7 +187,7 @@ PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperat
 | 印刷マクロ、PRTouch による Z オフセット | 実機で PRTouch が Z オフセットを測定（2 回の測定差 0.01 mm）。マクロは Klipper のオフラインテストモードで実行（開始、パージ、フィラメント交換、終了）。実際の印刷はまだ |
 | インストーラー（既存のインストール） | ファイルを手でコピーした jpcurti のインストールをこのフォークに切り替え、旧インストーラーのインストールを更新。ユーザーのマクロと printer.cfg はそのまま |
 | インストーラー（Linux） | 新しい Debian 12 と 13、Ubuntu 22.04 と 24.04 のコンテナ（root と一般ユーザー）。同じ 1 行の再実行で更新 |
-| インストーラー（Windows） | Windows 11 24H2 と tiny11 の新規インストール（プリンターなし）で Windows 用インストーラーの最初の版を確認。19044.2311 より前の Windows 10 には更新を促します。現在の版は Windows でまだ再テストしていません |
+| インストーラー（Windows） | Windows 11 24H2 の新規インストール（プリンターなし）で現在のインストーラーを確認：WSL、Klipper、Moonraker、Fluidd、チェック。19044.2311 より前の Windows 10 には更新を促します |
 | その他のシステム | Fedora、Arch、Alpine は何もダウンロードせず「サポート対象外」と表示して終了 |
 
 報告は issues へお寄せください。

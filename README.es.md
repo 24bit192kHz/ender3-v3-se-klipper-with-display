@@ -193,7 +193,7 @@ interferir con las órdenes de movimiento.
 | Macros de impresión, desfase Z con PRTouch | Desfase Z medido con PRTouch en la impresora (dos lecturas a 0,01 mm); las macros se ejecutaron en el modo de prueba sin impresora de Klipper (inicio, purga, cambio de filamento, final); aún sin impresión real con ellas |
 | Instalador, instalaciones existentes | Una instalación de jpcurti con archivos copiados a mano se pasó a este fork, y se actualizó una instalación del instalador anterior; se conservaron las macros propias y printer.cfg |
 | Instalador, equipos Linux | Contenedores nuevos con Debian 12 y 13, Ubuntu 22.04 y 24.04 (como root y como usuario normal); ejecutar la línea de nuevo los actualizó |
-| Instalador, Windows | Windows 11 24H2 y tiny11 (instalaciones nuevas sin impresora) con la primera versión del instalador de Windows; a Windows 10 anterior a la compilación 19044.2311 se le pide actualizar. La versión actual aún no se ha vuelto a probar en Windows |
+| Instalador, Windows | Windows 11 24H2 (instalación nueva, sin impresora) con el instalador actual: WSL, Klipper, Moonraker, Fluidd y comprobaciones; a Windows 10 anterior a la compilación 19044.2311 se le pide actualizar |
 | Otros sistemas | Fedora, Arch y Alpine se detienen con «no compatible» antes de descargar nada |
 
 Los comentarios son bienvenidos en las issues.

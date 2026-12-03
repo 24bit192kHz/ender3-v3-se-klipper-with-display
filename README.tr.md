@@ -188,7 +188,7 @@ trafiği, hareket komutlarıyla çakışmaması için 10 ms'de 40 baytla sınır
 | Baskı makroları, PRTouch Z ofseti | Z ofseti yazıcıda PRTouch ile ölçüldü (iki ölçüm arasında 0,01 mm fark); makrolar Klipper'ın yazıcısız test modunda çalıştırıldı (başlangıç, temizleme çizgisi, filament değişimi, bitiş); onlarla henüz gerçek baskı yapılmadı |
 | Kurulum, mevcut kurulumlar | Elle kopyalanmış dosyaları olan bir jpcurti kurulumu bu fork'a geçirildi ve önceki kurulum aracıyla yapılmış bir kurulum güncellendi; kullanıcının makroları ve printer.cfg korundu |
 | Kurulum, Linux bilgisayarlar | Yeni Debian 12 ve 13, Ubuntu 22.04 ve 24.04 kapsayıcıları (root ve normal kullanıcı olarak); satırı yeniden çalıştırmak onları güncelledi |
-| Kurulum, Windows | Windows 11 24H2 ve tiny11 (yazıcısız temiz kurulumlar), Windows kurulumunun ilk sürümüyle; 19044.2311 sürümünden eski Windows 10 için güncelleme istenir. Güncel sürüm Windows'ta henüz yeniden test edilmedi |
+| Kurulum, Windows | Windows 11 24H2 (yeni kurulum, yazıcısız) güncel kurulum aracıyla: WSL, Klipper, Moonraker, Fluidd ve kontroller; 19044.2311 öncesi Windows 10'dan güncelleme istenir |
 | Diğer sistemler | Fedora, Arch ve Alpine hiçbir şey indirmeden "desteklenmiyor" mesajıyla durur |
 
 Geri bildirimlerinizi issues bölümüne bekliyoruz.

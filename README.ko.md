@@ -183,7 +183,7 @@ PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperat
 | 출력 매크로, PRTouch Z 오프셋 | 실제 프린터에서 PRTouch로 Z 오프셋 측정(두 번 측정 차이 0.01 mm); 매크로는 Klipper 오프라인 테스트 모드에서 실행(시작, 퍼지, 필라멘트 교체, 종료); 아직 실제 출력은 없음 |
 | 설치 프로그램, 기존 설치 | 파일을 수동으로 복사한 jpcurti 설치를 이 포크로 전환하고, 이전 설치 프로그램으로 만든 설치를 업데이트; 사용자 매크로와 printer.cfg 유지 |
 | 설치 프로그램, Linux | 새 Debian 12·13, Ubuntu 22.04·24.04 컨테이너(root와 일반 사용자); 같은 한 줄을 다시 실행하면 업데이트 |
-| 설치 프로그램, Windows | Windows 용 설치 프로그램의 첫 버전으로 Windows 11 24H2와 tiny11에서 확인(프린터 없는 새 설치). 빌드 19044.2311 이전의 Windows 10에는 업데이트를 안내. 현재 버전은 아직 Windows에서 다시 테스트하지 않음 |
+| 설치 프로그램, Windows | Windows 11 24H2 새 설치(프린터 없음)에서 현재 설치 프로그램 확인: WSL, Klipper, Moonraker, Fluidd, 점검; 19044.2311 이전 Windows 10은 업데이트 안내 |
 | 기타 시스템 | Fedora, Arch, Alpine은 아무것도 내려받기 전에 "지원하지 않음" 메시지를 보여 주고 멈춤 |
 
 문제나 의견은 issues에 남겨 주세요.

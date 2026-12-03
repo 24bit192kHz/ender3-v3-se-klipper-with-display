@@ -191,7 +191,7 @@ commandes de mouvement.
 | Macros d'impression, décalage Z par PRTouch | Décalage Z mesuré par PRTouch sur l'imprimante (deux mesures à 0,01 mm l'une de l'autre) ; les macros ont tourné dans le mode de test hors ligne de Klipper (début, purge, changement de filament, fin) ; pas encore d'impression réelle avec elles |
 | Installateur, installations existantes | Une installation jpcurti avec des fichiers copiés à la main est passée sur ce fork, et une installation de l'installateur précédent a été mise à jour ; macros et printer.cfg de l'utilisateur conservés |
 | Installateur, machines Linux | Conteneurs neufs Debian 12 et 13, Ubuntu 22.04 et 24.04 (en root et en utilisateur normal) ; relancer la ligne les a mis à jour |
-| Installateur, Windows | Windows 11 24H2 et tiny11 (installations neuves sans imprimante) avec la première version de l'installateur Windows ; Windows 10 avant le build 19044.2311 est invité à se mettre à jour. La version actuelle n'a pas encore été retestée sous Windows |
+| Installateur, Windows | Windows 11 24H2 (installation neuve, sans imprimante) avec l'installateur actuel : WSL, Klipper, Moonraker, Fluidd et vérifications ; Windows 10 avant la build 19044.2311 est invité à se mettre à jour |
 | Autres systèmes | Fedora, Arch et Alpine s'arrêtent avec « non pris en charge » avant tout téléchargement |
 
 Les retours sont les bienvenus dans les issues.

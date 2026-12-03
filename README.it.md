@@ -192,7 +192,7 @@ interferire con i comandi di movimento.
 | Macro di stampa, offset Z con PRTouch | Offset Z misurato con PRTouch sulla stampante (due letture a 0,01 mm di distanza); le macro sono state eseguite nella modalità di test senza stampante di Klipper (inizio, spurgo, cambio filamento, fine); nessuna stampa reale con esse finora |
 | Installer, installazioni esistenti | Un'installazione jpcurti con file copiati a mano è passata a questo fork e un'installazione del precedente installer è stata aggiornata; macro proprie e printer.cfg mantenuti |
 | Installer, computer Linux | Container nuovi con Debian 12 e 13, Ubuntu 22.04 e 24.04 (come root e come utente normale); rieseguire la riga li ha aggiornati |
-| Installer, Windows | Windows 11 24H2 e tiny11 (installazioni nuove senza stampante) con la prima versione dell'installer per Windows; a Windows 10 precedente alla build 19044.2311 viene chiesto di aggiornarsi. La versione attuale non è ancora stata ritestata su Windows |
+| Installer, Windows | Windows 11 24H2 (installazione nuova, senza stampante) con l'installer attuale: WSL, Klipper, Moonraker, Fluidd e controlli; a Windows 10 precedente alla build 19044.2311 viene chiesto di aggiornare |
 | Altri sistemi | Fedora, Arch e Alpine si fermano con «non supportato» prima di scaricare qualsiasi cosa |
 
 Le segnalazioni sono benvenute nelle issue.
