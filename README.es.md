@@ -189,8 +189,8 @@ interferir con las órdenes de movimiento.
 | `klipper-c14.bin` | Compilado desde este código y comprobado sin impresora; aún no grabado en una placa C14 |
 | Instalador, detección de la impresora | Klipper y el Marlin de fábrica se distinguen por USB; se reconoce la placa C13; un puerto ocupado o una impresora que no responde da un aviso claro |
 | Instalador, Proxmox | Contenedor Debian 13 nuevo: Klipper, Moonraker, Fluidd, archivo de pantalla y comprobaciones; volver a ejecutar la línea actualizó el mismo contenedor |
-| Instalador, actualización del firmware | Firmware Klipper antiguo de una C13 sustituido por USB (sin sacar la tarjeta) tras apagar y encender; con el Marlin de fábrica el instalador muestra los pasos con la tarjeta microSD |
-| Macros de impresión, desfase Z con PRTouch | Desfase Z medido con PRTouch en la impresora (dos lecturas a 0,01 mm); las macros se ejecutaron en el modo de prueba sin impresora de Klipper (inicio, purga, cambio de filamento, final); aún sin impresión real con ellas |
+| Instalador, actualización del firmware | Firmware Klipper antiguo de una placa C13 sustituido por USB (sin sacar la tarjeta) tras apagar y encender; con el Marlin de fábrica el instalador muestra los pasos con la tarjeta microSD |
+| Macros de impresión, desfase Z con PRTouch | Desfase Z medido con PRTouch en la impresora (dos lecturas con 0,01 mm de diferencia); las macros se ejecutaron en el modo de prueba sin impresora de Klipper (inicio, purga, cambio de filamento, final); aún sin impresión real con ellas |
 | Instalador, instalaciones existentes | Una instalación de jpcurti con archivos copiados a mano se pasó a este fork, y se actualizó una instalación del instalador anterior; se conservaron las macros propias y printer.cfg |
 | Instalador, equipos Linux | Contenedores nuevos con Debian 12 y 13, Ubuntu 22.04 y 24.04 (como root y como usuario normal); ejecutar la línea de nuevo los actualizó |
 | Instalador, Windows | Windows 11 24H2 (instalación nueva, sin impresora) con el instalador actual: WSL, Klipper, Moonraker, Fluidd y comprobaciones; a Windows 10 anterior a la compilación 19044.2311 se le pide actualizar |

@@ -187,8 +187,8 @@ interferire con i comandi di movimento.
 | Firmware originale | Stessa stampante con il buffer grande disattivato via software |
 | `klipper-c14.bin` | Compilato da questo sorgente e verificato senza stampante; non ancora scritto su una scheda C14 |
 | Installer, rilevamento della stampante | Klipper e il Marlin di fabbrica distinti via USB; scheda C13 riconosciuta; una porta occupata o una stampante che non risponde dà un avviso chiaro |
-| Installer, Proxmox | Container Debian 13 nuovo: Klipper, Moonraker, Fluidd, file dello schermo, controlli; rieseguire la riga ha aggiornato lo stesso container |
-| Installer, aggiornamento del firmware | Vecchio firmware Klipper di una C13 sostituito via USB (senza estrarre la scheda) dopo spegnimento e riaccensione; con il Marlin di fabbrica l'installer mostra i passaggi con la microSD |
+| Installer, Proxmox | Container Debian 13 nuovo: Klipper, Moonraker, Fluidd, file del display, controlli; rieseguire la riga ha aggiornato lo stesso container |
+| Installer, aggiornamento del firmware | Vecchio firmware Klipper di una scheda C13 sostituito via USB (senza estrarre la scheda) dopo spegnimento e riaccensione; con il Marlin di fabbrica l'installer mostra i passaggi con la microSD |
 | Macro di stampa, offset Z con PRTouch | Offset Z misurato con PRTouch sulla stampante (due letture a 0,01 mm di distanza); le macro sono state eseguite nella modalità di test senza stampante di Klipper (inizio, spurgo, cambio filamento, fine); nessuna stampa reale con esse finora |
 | Installer, installazioni esistenti | Un'installazione jpcurti con file copiati a mano è passata a questo fork e un'installazione del precedente installer è stata aggiornata; macro proprie e printer.cfg mantenuti |
 | Installer, computer Linux | Container nuovi con Debian 12 e 13, Ubuntu 22.04 e 24.04 (come root e come utente normale); rieseguire la riga li ha aggiornati |

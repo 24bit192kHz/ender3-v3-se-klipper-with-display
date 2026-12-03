@@ -187,8 +187,8 @@ os comandos de movimento.
 | `klipper-c14.bin` | Compilado a partir deste código e verificado sem impressora; ainda não gravado numa placa C14 |
 | Instalador, deteção da impressora | Klipper e o Marlin de fábrica distinguidos por USB; placa C13 reconhecida; uma porta ocupada ou uma impressora que não responde dá um aviso claro |
 | Instalador, Proxmox | Contentor Debian 13 novo: Klipper, Moonraker, Fluidd, ficheiro do ecrã e verificações; voltar a correr a linha atualizou o mesmo contentor |
-| Instalador, atualização do firmware | Firmware Klipper antigo de uma C13 substituído por USB (sem retirar o cartão) depois de desligar e ligar; com o Marlin de fábrica o instalador mostra os passos com o cartão microSD |
-| Macros de impressão, desvio Z com PRTouch | Desvio Z medido pelo PRTouch na impressora (duas leituras a 0,01 mm); as macros correram no modo de teste sem impressora do Klipper (início, purga, troca de filamento, fim); ainda sem impressão real com elas |
+| Instalador, atualização do firmware | Firmware Klipper antigo de uma placa C13 substituído por USB (sem retirar o cartão) depois de desligar e ligar; com o Marlin de fábrica o instalador mostra os passos com o cartão microSD |
+| Macros de impressão, desvio Z com PRTouch | Desvio Z medido pelo PRTouch na impressora (duas leituras com 0,01 mm de diferença); as macros correram no modo de teste sem impressora do Klipper (início, purga, troca de filamento, fim); ainda sem impressão real com elas |
 | Instalador, instalações existentes | Uma instalação jpcurti com ficheiros copiados à mão passou para este fork, e uma instalação do instalador anterior foi atualizada; macros próprias e printer.cfg mantidos |
 | Instalador, computadores Linux | Contentores novos com Debian 12 e 13, Ubuntu 22.04 e 24.04 (como root e como utilizador normal); voltar a correr a linha atualizou-os |
 | Instalador, Windows | Windows 11 24H2 (instalação nova, sem impressora) com o instalador atual: WSL, Klipper, Moonraker, Fluidd e verificações; ao Windows 10 anterior à build 19044.2311 é pedido que atualize |
