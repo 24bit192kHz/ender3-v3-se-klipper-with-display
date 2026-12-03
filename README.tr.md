@@ -178,13 +178,16 @@ trafiği, hareket komutlarıyla çakışmaması için 10 ms'de 40 baytla sınır
 | Bölüm | Durum |
 | --- | --- |
 | Ekran sürücüsü, ekran dosyası, 230400 bağlantı, elektrik kesintisinden sonra toparlanma | C13 kartlı ve sürüm yazılımlı bir yazıcıda |
-| `klipper-c13.bin` | USB üzerinden yüklendi; sürücü arabellek boyutunu karttan okur |
+| `klipper-c13.bin` | v2026.12.3 (Klipper v0.14.0) kurulum tarafından USB üzerinden kuruldu, bir kez kapatıp açıldı; sürücü arabellek boyutunu karttan okur |
 | Ekran dosyası güncelleme (`DISPLAY_FLASH`) | Bağlantı 230400'deyken yüklendi; Arapça ve Rusça dosyalar ekranda kontrol edildi |
 | Orijinal yazılım | Aynı yazıcı, büyük arabellek yazılımla kapatılmış |
-| `klipper-c14.bin` | Bu kaynaktan derlendi; henüz yüklenmedi |
+| `klipper-c14.bin` | Bu kaynaktan derlendi ve yazıcısız kontrol edildi; henüz bir C14 kartına yüklenmedi |
 | Kurulum, yazıcı algılama | Klipper ile fabrika Marlin USB üzerinden ayırt edilir; C13 kartı tanınır; port meşgulse veya yazıcı yanıt vermiyorsa açık bir ipucu verilir |
 | Kurulum, Proxmox | Yeni Debian 13 kapsayıcı: Klipper, Moonraker, Fluidd, ekran dosyası, kontroller; aynı satırı yeniden çalıştırmak aynı kapsayıcıyı güncelledi |
 | Kurulum, ürün yazılımı güncellemesi | C13 üzerindeki eski Klipper yazılımı USB ile değiştirildi (kart çıkarılmadan), kapatıp açtıktan sonra; fabrika Marlin'de kurulum microSD kart adımlarını gösterir |
+| Baskı makroları, PRTouch Z ofseti | Z ofseti yazıcıda PRTouch ile ölçüldü (iki ölçüm arasında 0,01 mm fark); makrolar Klipper'ın yazıcısız test modunda çalıştırıldı (başlangıç, temizleme çizgisi, filament değişimi, bitiş); onlarla henüz gerçek baskı yapılmadı |
+| Kurulum, mevcut kurulumlar | Elle kopyalanmış dosyaları olan bir jpcurti kurulumu bu fork'a geçirildi ve önceki kurulum aracıyla yapılmış bir kurulum güncellendi; kullanıcının makroları ve printer.cfg korundu |
+| Kurulum, Linux bilgisayarlar | Yeni Debian 12 ve 13, Ubuntu 22.04 ve 24.04 kapsayıcıları (root ve normal kullanıcı olarak); satırı yeniden çalıştırmak onları güncelledi |
 | Kurulum, Windows | Windows 11 24H2 ve tiny11 (yazıcısız temiz kurulumlar), Windows kurulumunun ilk sürümüyle; 19044.2311 sürümünden eski Windows 10 için güncelleme istenir. Güncel sürüm Windows'ta henüz yeniden test edilmedi |
 | Diğer sistemler | Fedora, Arch ve Alpine hiçbir şey indirmeden "desteklenmiyor" mesajıyla durur |
 

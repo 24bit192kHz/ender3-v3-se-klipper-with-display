@@ -157,13 +157,16 @@ PRINT_START BED=[bed_temperature_initial_layer_single] EXTRUDER=[nozzle_temperat
 | 部分 | 状态 |
 | --- | --- |
 | 屏幕驱动、屏幕文件、230400 连接、断电恢复 | 在一台使用 C13 主板和发布版固件的打印机上测试 |
-| `klipper-c13.bin` | 已通过 USB 刷写；驱动从主板读取缓冲区大小 |
+| `klipper-c13.bin` | 安装程序通过 USB 安装 v2026.12.3（Klipper v0.14.0），断电重启一次；驱动从主板读取缓冲区大小 |
 | 屏幕文件更新（`DISPLAY_FLASH`） | 在 230400 连接下刷写；阿拉伯语和俄语文件已在屏幕上检查 |
 | 原装固件 | 同一台打印机，以软件方式禁用大缓冲区 |
-| `klipper-c14.bin` | 由本源码编译；尚未刷写 |
+| `klipper-c14.bin` | 已用本源码编译并离线检查；尚未刷入 C14 主板 |
 | 安装程序，打印机识别 | 通过 USB 区分 Klipper 与原厂 Marlin；识别 C13 主板；端口被占用或打印机无响应时给出明确提示 |
 | 安装程序，Proxmox | 全新 Debian 13 容器：Klipper、Moonraker、Fluidd、屏幕文件和检查；再次运行同一命令会更新同一个容器 |
 | 安装程序，固件更新 | C13 上的旧版 Klipper 固件经 USB 替换（无需取出存储卡），断电重启后生效；原厂 Marlin 时安装程序会显示 microSD 卡操作步骤 |
+| 打印宏、PRTouch Z 偏移 | 在打印机上用 PRTouch 测得 Z 偏移（两次读数相差 0.01 mm）；宏在 Klipper 离线测试模式中运行（开始、清洁线、换料、结束）；尚未用它们进行实际打印 |
+| 安装程序，已有安装 | 带手动复制文件的 jpcurti 安装已切换到本分支，旧版安装程序的安装已更新；用户自己的宏和 printer.cfg 保持不变 |
+| 安装程序，Linux 主机 | 全新的 Debian 12 和 13、Ubuntu 22.04 和 24.04 容器（root 和普通用户）；再次运行同一行命令即完成更新 |
 | 安装程序，Windows | 用 Windows 安装程序的第一个版本在 Windows 11 24H2 和 tiny11 上测试（全新安装，无打印机）；早于 19044.2311 的 Windows 10 会被提示更新。当前版本尚未在 Windows 上重新测试 |
 | 其他系统 | Fedora、Arch 和 Alpine 在下载任何内容之前显示“不支持”并停止 |
 

@@ -173,13 +173,16 @@ traffic is limited to 40 bytes per 10 ms so it does not compete with motion comm
 | Part | Status |
 | --- | --- |
 | Display driver, screen file, 230400 link, power-cut recovery | On a printer with a C13 board and the release firmware |
-| `klipper-c13.bin` | Flashed over USB; the driver reads the buffer size from the board |
+| `klipper-c13.bin` | v2026.12.3 (Klipper v0.14.0) installed over USB by the installer, one power cycle; the driver reads the buffer size from the board |
 | Screen file update (`DISPLAY_FLASH`) | Flashed while the link was at 230400; Arabic and Russian files checked on the panel |
 | Stock firmware | Same printer with the large buffer disabled in software |
-| `klipper-c14.bin` | Built from this source; not yet flashed |
+| `klipper-c14.bin` | Built from this source and checked offline; not yet flashed on a C14 board |
 | Installer, printer detection | Klipper and stock Marlin told apart over USB; C13 recognised; a busy port or a printer that does not answer gives a clear hint |
 | Installer, Proxmox | Fresh Debian 13 container: Klipper, Moonraker, Fluidd, screen file, checks; running the line again updated the same container |
 | Installer, firmware update | Old Klipper firmware on a C13 replaced over USB (no card removal) after a power cycle; on stock Marlin the installer shows the microSD card steps |
+| Print macros, PRTouch Z offset | Z offset measured by PRTouch on the printer (two readings 0.01 mm apart); the macros ran in Klipper's offline test mode (start, purge, filament change, end); no real print with them yet |
+| Installer, existing installs | A jpcurti install with hand-copied files switched to this fork, and an install from the previous installer updated; own macros and printer.cfg kept |
+| Installer, Linux hosts | Fresh Debian 12 and 13, Ubuntu 22.04 and 24.04 containers (as root and as a normal user); running the line again updated them |
 | Installer, Windows | Windows 11 24H2 and tiny11 (fresh installs, no printer) with the first version of the Windows installer; Windows 10 before build 19044.2311 is asked to update. The current version has not been re-run on Windows yet |
 | Other systems | Fedora, Arch and Alpine stop with a "not supported" message before downloading anything |
 

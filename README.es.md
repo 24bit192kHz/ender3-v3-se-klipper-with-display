@@ -183,13 +183,16 @@ interferir con las órdenes de movimiento.
 | Parte | Estado |
 | --- | --- |
 | Controlador de pantalla, archivo de pantalla, conexión a 230400, recuperación tras un corte de luz | En una impresora con placa C13 y el firmware de la versión |
-| `klipper-c13.bin` | Grabado por USB; el controlador lee el tamaño del búfer de la placa |
+| `klipper-c13.bin` | v2026.12.3 (Klipper v0.14.0) instalada por USB con el instalador, con un solo apagado y encendido; el controlador lee el tamaño del búfer de la placa |
 | Actualización del archivo de pantalla (`DISPLAY_FLASH`) | Grabado con la conexión a 230400; archivos en árabe y ruso comprobados en la pantalla |
 | Firmware original | La misma impresora con el búfer grande desactivado por software |
-| `klipper-c14.bin` | Compilado a partir de este código; aún sin grabar |
+| `klipper-c14.bin` | Compilado desde este código y comprobado sin impresora; aún no grabado en una placa C14 |
 | Instalador, detección de la impresora | Klipper y el Marlin de fábrica se distinguen por USB; se reconoce la placa C13; un puerto ocupado o una impresora que no responde da un aviso claro |
 | Instalador, Proxmox | Contenedor Debian 13 nuevo: Klipper, Moonraker, Fluidd, archivo de pantalla y comprobaciones; volver a ejecutar la línea actualizó el mismo contenedor |
 | Instalador, actualización del firmware | Firmware Klipper antiguo de una C13 sustituido por USB (sin sacar la tarjeta) tras apagar y encender; con el Marlin de fábrica el instalador muestra los pasos con la tarjeta microSD |
+| Macros de impresión, desfase Z con PRTouch | Desfase Z medido con PRTouch en la impresora (dos lecturas a 0,01 mm); las macros se ejecutaron en el modo de prueba sin impresora de Klipper (inicio, purga, cambio de filamento, final); aún sin impresión real con ellas |
+| Instalador, instalaciones existentes | Una instalación de jpcurti con archivos copiados a mano se pasó a este fork, y se actualizó una instalación del instalador anterior; se conservaron las macros propias y printer.cfg |
+| Instalador, equipos Linux | Contenedores nuevos con Debian 12 y 13, Ubuntu 22.04 y 24.04 (como root y como usuario normal); ejecutar la línea de nuevo los actualizó |
 | Instalador, Windows | Windows 11 24H2 y tiny11 (instalaciones nuevas sin impresora) con la primera versión del instalador de Windows; a Windows 10 anterior a la compilación 19044.2311 se le pide actualizar. La versión actual aún no se ha vuelto a probar en Windows |
 | Otros sistemas | Fedora, Arch y Alpine se detienen con «no compatible» antes de descargar nada |
 

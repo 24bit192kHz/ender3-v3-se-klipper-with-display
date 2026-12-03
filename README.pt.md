@@ -181,13 +181,16 @@ os comandos de movimento.
 | Parte | Estado |
 | --- | --- |
 | Controlador do ecrã, ficheiro do ecrã, ligação a 230400, recuperação após falha de energia | Numa impressora com placa C13 e o firmware da versão |
-| `klipper-c13.bin` | Gravado por USB; o controlador lê o tamanho do buffer a partir da placa |
+| `klipper-c13.bin` | v2026.12.3 (Klipper v0.14.0) instalada por USB pelo instalador, com um único desligar e ligar; o driver lê o tamanho do buffer da placa |
 | Atualização do ficheiro do ecrã (`DISPLAY_FLASH`) | Gravado com a ligação a 230400; ficheiros em árabe e russo verificados no ecrã |
 | Firmware original | A mesma impressora com o buffer grande desativado por software |
-| `klipper-c14.bin` | Compilado a partir deste código; ainda não gravado |
+| `klipper-c14.bin` | Compilado a partir deste código e verificado sem impressora; ainda não gravado numa placa C14 |
 | Instalador, deteção da impressora | Klipper e o Marlin de fábrica distinguidos por USB; placa C13 reconhecida; uma porta ocupada ou uma impressora que não responde dá um aviso claro |
 | Instalador, Proxmox | Contentor Debian 13 novo: Klipper, Moonraker, Fluidd, ficheiro do ecrã e verificações; voltar a correr a linha atualizou o mesmo contentor |
 | Instalador, atualização do firmware | Firmware Klipper antigo de uma C13 substituído por USB (sem retirar o cartão) depois de desligar e ligar; com o Marlin de fábrica o instalador mostra os passos com o cartão microSD |
+| Macros de impressão, desvio Z com PRTouch | Desvio Z medido pelo PRTouch na impressora (duas leituras a 0,01 mm); as macros correram no modo de teste sem impressora do Klipper (início, purga, troca de filamento, fim); ainda sem impressão real com elas |
+| Instalador, instalações existentes | Uma instalação jpcurti com ficheiros copiados à mão passou para este fork, e uma instalação do instalador anterior foi atualizada; macros próprias e printer.cfg mantidos |
+| Instalador, computadores Linux | Contentores novos com Debian 12 e 13, Ubuntu 22.04 e 24.04 (como root e como utilizador normal); voltar a correr a linha atualizou-os |
 | Instalador, Windows | Windows 11 24H2 e tiny11 (instalações novas sem impressora) com a primeira versão do instalador para Windows; ao Windows 10 anterior à compilação 19044.2311 é pedida uma atualização. A versão atual ainda não foi testada de novo no Windows |
 | Outros sistemas | Fedora, Arch e Alpine param com «não suportado» antes de transferir o que quer que seja |
 

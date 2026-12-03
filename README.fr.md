@@ -181,13 +181,16 @@ commandes de mouvement.
 | Élément | État |
 | --- | --- |
 | Pilote d'écran, fichier d'écran, liaison à 230400, reprise après coupure | Sur une imprimante avec une carte C13 et le firmware de la release |
-| `klipper-c13.bin` | Flashé par USB ; le pilote lit la taille du tampon sur la carte |
+| `klipper-c13.bin` | v2026.12.3 (Klipper v0.14.0) installée par USB par l'installateur, un seul redémarrage électrique ; le pilote lit la taille du tampon sur la carte |
 | Mise à jour du fichier d'écran (`DISPLAY_FLASH`) | Flashé avec la liaison à 230400 ; fichiers arabe et russe vérifiés sur l'écran |
 | Firmware d'origine | Même imprimante avec le grand tampon désactivé par logiciel |
-| `klipper-c14.bin` | Compilé à partir de ces sources ; pas encore flashé |
+| `klipper-c14.bin` | Compilé depuis ce code et vérifié hors ligne ; pas encore flashé sur une carte C14 |
 | Installateur, détection de l'imprimante | Klipper et le Marlin d'origine distingués par USB ; carte C13 reconnue ; un port occupé ou une imprimante qui ne répond pas donne un message clair |
 | Installateur, Proxmox | Conteneur Debian 13 neuf : Klipper, Moonraker, Fluidd, fichier d'écran, vérifications ; relancer la ligne a mis à jour le même conteneur |
 | Installateur, mise à jour du firmware | Ancien firmware Klipper d'une C13 remplacé par USB (sans retirer la carte) après extinction et rallumage ; avec le Marlin d'origine, l'installateur affiche les étapes avec la carte microSD |
+| Macros d'impression, décalage Z par PRTouch | Décalage Z mesuré par PRTouch sur l'imprimante (deux mesures à 0,01 mm l'une de l'autre) ; les macros ont tourné dans le mode de test hors ligne de Klipper (début, purge, changement de filament, fin) ; pas encore d'impression réelle avec elles |
+| Installateur, installations existantes | Une installation jpcurti avec des fichiers copiés à la main est passée sur ce fork, et une installation de l'installateur précédent a été mise à jour ; macros et printer.cfg de l'utilisateur conservés |
+| Installateur, machines Linux | Conteneurs neufs Debian 12 et 13, Ubuntu 22.04 et 24.04 (en root et en utilisateur normal) ; relancer la ligne les a mis à jour |
 | Installateur, Windows | Windows 11 24H2 et tiny11 (installations neuves sans imprimante) avec la première version de l'installateur Windows ; Windows 10 avant le build 19044.2311 est invité à se mettre à jour. La version actuelle n'a pas encore été retestée sous Windows |
 | Autres systèmes | Fedora, Arch et Alpine s'arrêtent avec « non pris en charge » avant tout téléchargement |
 

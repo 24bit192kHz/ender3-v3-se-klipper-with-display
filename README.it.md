@@ -182,13 +182,16 @@ interferire con i comandi di movimento.
 | Parte | Stato |
 | --- | --- |
 | Driver del display, file del display, collegamento a 230400, ripristino dopo un'interruzione di corrente | Su una stampante con scheda C13 e il firmware della release |
-| `klipper-c13.bin` | Flashato via USB; il driver legge dalla scheda la dimensione del buffer |
+| `klipper-c13.bin` | v2026.12.3 (Klipper v0.14.0) installata via USB dall'installer, con un solo spegnimento e riaccensione; il driver legge la dimensione del buffer dalla scheda |
 | Aggiornamento del file del display (`DISPLAY_FLASH`) | Flashato con il collegamento a 230400; file arabo e russo verificati sul display |
 | Firmware originale | Stessa stampante con il buffer grande disattivato via software |
-| `klipper-c14.bin` | Compilato da questi sorgenti; non ancora flashato |
+| `klipper-c14.bin` | Compilato da questo sorgente e verificato senza stampante; non ancora scritto su una scheda C14 |
 | Installer, rilevamento della stampante | Klipper e il Marlin di fabbrica distinti via USB; scheda C13 riconosciuta; una porta occupata o una stampante che non risponde dà un avviso chiaro |
 | Installer, Proxmox | Container Debian 13 nuovo: Klipper, Moonraker, Fluidd, file dello schermo, controlli; rieseguire la riga ha aggiornato lo stesso container |
 | Installer, aggiornamento del firmware | Vecchio firmware Klipper di una C13 sostituito via USB (senza estrarre la scheda) dopo spegnimento e riaccensione; con il Marlin di fabbrica l'installer mostra i passaggi con la microSD |
+| Macro di stampa, offset Z con PRTouch | Offset Z misurato con PRTouch sulla stampante (due letture a 0,01 mm di distanza); le macro sono state eseguite nella modalità di test senza stampante di Klipper (inizio, spurgo, cambio filamento, fine); nessuna stampa reale con esse finora |
+| Installer, installazioni esistenti | Un'installazione jpcurti con file copiati a mano è passata a questo fork e un'installazione del precedente installer è stata aggiornata; macro proprie e printer.cfg mantenuti |
+| Installer, computer Linux | Container nuovi con Debian 12 e 13, Ubuntu 22.04 e 24.04 (come root e come utente normale); rieseguire la riga li ha aggiornati |
 | Installer, Windows | Windows 11 24H2 e tiny11 (installazioni nuove senza stampante) con la prima versione dell'installer per Windows; a Windows 10 precedente alla build 19044.2311 viene chiesto di aggiornarsi. La versione attuale non è ancora stata ritestata su Windows |
 | Altri sistemi | Fedora, Arch e Alpine si fermano con «non supportato» prima di scaricare qualsiasi cosa |
 
