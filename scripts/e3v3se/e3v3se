@@ -610,7 +610,11 @@ print("%s|%s|%s" % (m.get("mcu_version", "?"), c.get("MCU", "?"), c.get("SERIAL_
         grep -q '^custom_tft: *True' "$CFG/printer.cfg" && ok "redesigned screen ($(var screen_file))" ||
             note "     stock screen layout (custom_tft off)"
     elif [ "$DET" = absent ] || [ -z "$(ls /dev/serial/by-id/usb-1a86_USB_Serial* 2>/dev/null)" ]; then
-        bad "printer not connected (Klipper: $st)"
+        if [ -n "${E3V3SE_NO_PRINTER:-}" ]; then   # installing without the printer was asked for: not an error
+            note "     printer not connected yet: connect it and run the same command again"
+        else
+            bad "printer not connected (Klipper: $st)"
+        fi
     else
         bad "Klipper state: $st ($(tail -c 4000 "$DATA/logs/klippy.log" 2>/dev/null | grep -m1 -E '^(Error|mcu|Unable|Config error)' | cut -c1-90))"
     fi

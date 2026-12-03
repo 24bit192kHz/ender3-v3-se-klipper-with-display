@@ -38,7 +38,7 @@ if ($restart) { Write-Host 'Windows features enabled. Restart Windows, then run 
 # It installs to Program Files; older Windows 10 builds keep the inbox wsl.exe first on PATH.
 $Wsl = Join-Path $env:ProgramFiles 'WSL\wsl.exe'
 if (-not (Test-Path $Wsl)) { $Wsl = 'wsl.exe' }
-& $Wsl --version *> $null
+cmd /c "`"$Wsl`" --version >nul 2>&1"   # through cmd: an old wsl.exe's message stays hidden
 if ($LASTEXITCODE -ne 0) {
     $rel = Invoke-RestMethod https://api.github.com/repos/microsoft/WSL/releases/latest -ErrorAction Stop
     $msi = ($rel.assets | Where-Object { $_.name -like '*x64.msi' } | Select-Object -First 1).browser_download_url
