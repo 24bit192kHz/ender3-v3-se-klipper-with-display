@@ -3266,8 +3266,41 @@ class E3v3seDisplay(MorePagesMixin):
         return 0
 
     def fl_remain(self):
+        """Seconds left. The slicer's estimate when the file has one (file progress alone reads
+        ~1 h during warm-up: almost no bytes used yet while print_duration runs), counted from the
+        first layer because the estimate leaves out heating and probing. File progress otherwise,
+        and once a print overruns its estimate."""
         pct, dur = self.fl_percent(), self.fl_duration()
-        return dur / (pct / 100.0) - dur if pct else 0
+        by_file = dur / (pct / 100.0) - dur if pct else 0
+        fname = self.pd.file_name
+        info = self.rd_job.get(fname) if fname else None
+        est = ((info or {}).get("meta") or {}).get("estimated_time")
+        if not est:
+            return by_file
+        t0 = self.fl_first_layer_t(fname, dur, est)
+        if t0 is None:
+            return est                           # warm-up: the whole estimate is still ahead
+        left = est - (dur - t0)
+        return left if left > 0 else by_file
+
+    def fl_first_layer_t(self, fname, dur, est):
+        """print_duration at which the first layer started, or None while still warming up."""
+        t0 = getattr(self, "_fl_t0", None)
+        if t0 and t0[0] == fname and t0[1] <= dur:
+            return t0[1]
+        sd = self._fl_sd()
+        pos, size = sd.get("file_position"), sd.get("file_size")
+        ls = self.rd_layers.layers(os.path.join(self.fl_gcode_dir(), fname))
+        if not ls or pos is None:
+            return None
+        first = ls[0][1]
+        if pos < first:
+            return None
+        frac = (pos - first) / float(max(1, (size or 0) - first)) if size and size > first else 0
+        # seen late (display restarted mid-print): back-date from the share of layers done
+        t = dur if frac < 0.02 else max(0.0, dur - est * frac)
+        self._fl_t0 = (fname, t)
+        return t
 
     def Draw_Print_ProgressElapsed(self):
         if self.fl_print_pics() and self.checkkey == self.PrintProcess:
