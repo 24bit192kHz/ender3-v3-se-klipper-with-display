@@ -1,6 +1,12 @@
 # Perform continuous integration tests on updates and pull requests
 name: Build test
-on: [push, pull_request]
+# ci-build.sh never reads these paths (READMEs, screenshots, installer, site builder).
+# docs/ is not in the list: check_whitespace covers it.
+on:
+  push:
+    paths-ignore: ["README*.md", "AGENTS.md", "CLAUDE.md", ".claude/**", "e3v3se_docs/**", "scripts/e3v3se/**", "scripts/e3v3se_site/**"]
+  pull_request:
+    paths-ignore: ["README*.md", "AGENTS.md", "CLAUDE.md", ".claude/**", "e3v3se_docs/**", "scripts/e3v3se/**", "scripts/e3v3se_site/**"]
 
 # a newer push makes the running build pointless: cancel it and free the runner
 concurrency:
